@@ -163,6 +163,7 @@
   </main>
 
   <main id="reportsView" hidden>
+    <div class="seg seg-2 choice kind-switch" id="reportKinds" role="radiogroup" aria-label="Inspection type"></div>
     <input type="search" id="reportSearch" placeholder="Search unit, company, inspector…" aria-label="Search reports">
 
     <section class="card" id="filterCard">
@@ -178,10 +179,6 @@
         </label>
       </div>
       <label class="field">
-        <span>Inspection type</span>
-        <select id="filterKind"></select>
-      </label>
-      <label class="field">
         <span>Inspection result</span>
         <select id="filterStatus">
           <option value="">All results</option>
@@ -196,7 +193,7 @@
 
     <section class="card" id="sharedCard">
       <div class="card-head">
-        <h2>All reports</h2>
+        <h2 id="sharedTitle">All reports</h2>
         <button type="button" class="link-btn" id="sharedRefresh" hidden>Refresh</button>
       </div>
       <p class="hint">Every report submitted from any device, saved to the company Google Drive.</p>

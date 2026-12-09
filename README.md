@@ -8,11 +8,11 @@ It's a web app hosted on GitHub Pages, so there's nothing to download from an ap
 
 ## How it works for drivers
 
-Opening the app first asks **"Is this for a Snow Inspection or a General Vehicle Inspection?"** Each one has its own checklist (`checklist` and `generalChecklist` in `config.js`) and its own policy text (`policy` and `generalPolicy`). The chosen type shows at the top of the form, and **Change** goes back to the choice. Answers aren't lost by changing. The report title, the email subject (e.g. "… general vehicle inspection …") and the PDF file name say which type it was. On **Sent reports**, you can filter by **Inspection type**, and the Excel report has an **Inspection type** column. Reports from before this change count as snow inspections.
+Opening the app first asks **"Is this for a Snow Inspection or a General Vehicle Inspection?"** Each one has its own checklist (`checklist` and `generalChecklist` in `config.js`) and its own policy text (`policy` and `generalPolicy`). The chosen type shows at the top of the form, and **Change** goes back to the choice. Answers aren't lost by changing. The report title, the email subject (e.g. "… general vehicle inspection …") and the PDF file name say which type it was. **Sent reports** keeps the two types apart (see below). Reports from before this change count as snow inspections.
 
 Each checklist section opens and closes by tapping its heading. The heading shows how many of its items are done, with a green ✓ once they all are. Sections start closed, so the form opens as a short list of sections. If Submit finds something missed, that section opens to it, and the heading of any section with a missed item turns red until it's filled in.
 
-General inspections show the CB (Cow Bay) logo at the top instead of the Creative Snow one. In `config.js`, a type's `logo` and `logoAlt` in `inspectionTypes` set this.
+General inspections show the CB (Cow Bay) logo at the top instead of the Creative Snow one. It also shows on Sent reports while **General** is picked. In `config.js`, a type's `logo` and `logoAlt` in `inspectionTypes` set this.
 
 A **General Vehicle Inspection** starts with **1. Vehicle information** instead of the Vehicle & operators card. It has these boxes: date (starts at today), work order #, customer, company, driver, driver phone, unit #, license plate, VIN, year / make / model, engine make, engine serial #, transmission serial #, mileage and engine hours. Each box must be filled in, or marked with its **N/A** button (the date just needs a date). Each box also has a 📷 button, for a photo of the VIN plate for example. On the report, these details go at the top, with their photos, and the time the report was sent is labelled **Submitted**. The company, unit #, year / make / model, driver and mileage are what the report lists, email subject and Excel report show.
 
@@ -50,7 +50,9 @@ The email subject shows the same status, e.g. `[1 FAILED ITEM] Unit P-12 inspect
 
 ## Sent reports tab
 
-**All reports** lists every report submitted from any device. The Google email sender saves each PDF and its form answers in a Drive folder called **Inspection Reports**, and logs it in a Google Sheet called **Inspection Reports Log**. Viewing the list needs the passcode set in `VIEW_PASSCODE` in `email-sender.gs`; each device asks for it once.
+A **Snow | General** switch at the top shows one type of report at a time. Each side shows how many reports it has, and the phone remembers which one was picked. The search, filters and Excel report all apply to the type shown.
+
+The list shows every report of that type submitted from any device. The Google email sender saves each PDF and its form answers in a Drive folder called **Inspection Reports**, and logs it in a Google Sheet called **Inspection Reports Log**. Viewing the list needs the passcode set in `VIEW_PASSCODE` in `email-sender.gs`; each device asks for it once.
 
 Every report has these buttons, on any device:
 - **Open PDF**
@@ -72,6 +74,8 @@ At the top of **Sent reports**, filter by **Submitted from / to** dates and **In
 - company, vehicle type, unit #, operators, odometer, site / route assigned
 - inspector and GPS ID
 - status (inspection result), number of failed items, and every failed item's note
+
+A General report uses its own column names (year / make / model, driver, mileage), and leaves out the snow-only site / route and GPS ID columns.
 
 With script version 5 or later (version 6 adds the inspection type), these details are also logged in the Google Sheet, which makes exports faster. For reports logged earlier, the app reads them from each report's saved answers. Reports from before answers were saved show "Details not available".
 

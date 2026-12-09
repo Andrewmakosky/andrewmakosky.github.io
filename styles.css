@@ -292,6 +292,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 
 /* Saved reports */
 #reportSearch { margin-bottom: 12px; background: var(--card); }
+/* Sent reports: the Snow / General switch, each side with its number of reports. */
+.kind-switch { margin: 0 0 12px; }
+.kind-switch span { flex-direction: column; min-height: 56px; font-size: 18px; }
+.kind-switch small { font-size: 13px; font-weight: 600; opacity: .85; }
+.kind-switch small:empty { display: none; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .link-btn {
   font: inherit; font-size: 15px; font-weight: 700; color: var(--focus);
