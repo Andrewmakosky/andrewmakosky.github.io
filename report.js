@@ -12,6 +12,8 @@
     Fail: { fg: [180, 35, 24], bg: [253, 232, 230] },
     "N/A": { fg: [90, 107, 123], bg: [233, 238, 243] },
   };
+  COLORS.Yes = COLORS.Pass;
+  COLORS.No = COLORS.Fail;
   var STATUS = {
     ok: { fg: [255, 255, 255], bg: [31, 122, 58] },
     issues: { fg: [255, 255, 255], bg: [196, 98, 16] },
@@ -112,7 +114,7 @@
     // ---- problems summary ----
     var fails = [];
     d.sections.forEach(function (s) {
-      s.items.forEach(function (it) { if (it.result === "Fail") fails.push(it); });
+      s.items.forEach(function (it) { if (it.problem) fails.push(it); });
     });
     if (fails.length || d.result !== "Approved") {
       var body = [];
@@ -192,14 +194,17 @@
         var h = Math.max(16, tl.length * lineH(10.5)) + (nl.length + dl.length) * lineH(10) + 6;
         ensure(h);
 
-        var c = COLORS[it.result] || COLORS["N/A"];
-        color(c.bg, "fill");
-        doc.roundedRect(M, y - 10, PILL, 15, 3, 3, "F");
-        font("bold", 8.5);
-        color(c.fg);
-        doc.text(it.result.toUpperCase(), M + PILL / 2, y + 0.5, { align: "center" });
+        // Fill-in boxes have no result pill, just what was written (detail).
+        if (!it.fill) {
+          var c = COLORS[it.result] || COLORS["N/A"];
+          color(c.bg, "fill");
+          doc.roundedRect(M, y - 10, PILL, 15, 3, 3, "F");
+          font("bold", 8.5);
+          color(c.fg);
+          doc.text(it.result.toUpperCase(), M + PILL / 2, y + 0.5, { align: "center" });
+        }
 
-        font(it.result === "Fail" ? "bold" : "normal", 10.5);
+        font(it.problem ? "bold" : "normal", 10.5);
         color(INK);
         doc.text(tl, TEXT_X, y);
         y += tl.length * lineH(10.5);

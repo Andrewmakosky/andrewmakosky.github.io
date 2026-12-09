@@ -28,6 +28,15 @@
   function kindLabel(k) { return (KINDS[k] || {}).label || ""; }
   function kindPolicy(k) { return (k === "general" ? CFG.generalPolicy : CFG.policy) || []; }
 
+  // Check buttons: a section's answers (config.js), then N/A. The second one
+  // is the problem answer: it needs a note and counts as a failed item.
+  var ANSWERS = { "Pass/Fail": ["Pass", "Fail"], "Yes/No": ["Yes", "No"] };
+  function isProblem(v) { return v === "Fail" || v === "No"; }
+
+  // The kind of fill-in box an item is ("text", "caps", "notes", "photos"…),
+  // or "" for a check with answer buttons.
+  function fillInput(sec, def) { return def.input || (sec.info ? "text" : ""); }
+
   // A checklist with its own fill-in Vehicle information section (info: true
   // in config.js) uses that instead of the Vehicle & operators card.
   function usesVehicleCard(k) {
@@ -245,12 +254,13 @@
     var active = function (x) { return (!x.kind || x.kind === kind) && (!x.onlyFor || x.onlyFor === cat); };
     var fails = [], gps = "";
     SECTIONS.forEach(function (sec, i) {
-      if (!active(sec) || sec.info) return;
+      if (!active(sec)) return;
       sec.items.forEach(function (x, j) {
         var def = itemDef(x);
-        if (!active(def)) return;
+        // Fill-in boxes hold whatever was typed, so only checks are answers.
+        if (!active(def) || fillInput(sec, def)) return;
         var id = itemId(sec, i, j);
-        if (data[id] === "Fail") fails.push(def.name + ": " + (data[id + "_note"] || "").trim());
+        if (isProblem(data[id])) fails.push(def.name + ": " + (data[id + "_note"] || "").trim());
         if (def.passInDetails && data[id] === "Pass") gps = (data[id + "_pass"] || "").trim();
       });
     });
@@ -596,7 +606,7 @@
   function formHasData() {
     return !!($("company").value.trim() || $("unit").value.trim() ||
       form.querySelector('.item input[type="radio"]:checked') ||
-      Array.prototype.some.call(form.querySelectorAll(".info-input"), function (el) { return el.value.trim(); }));
+      Array.prototype.some.call(form.querySelectorAll('.fill-input:not([type="date"])'), function (el) { return el.value.trim(); }));
   }
 
   function loadDrafts() {
@@ -761,26 +771,42 @@
         var def = itemDef(x);
         var name = def.name;
         var id = itemId(sec, i, j);
+        var input = fillInput(sec, def);
+        var answers = (ANSWERS[sec.answers] || ANSWERS["Pass/Fail"]).concat("N/A");
+        var ask = answers[1] === "Fail" ? "What failed?" : "What's wrong?";
         var item = document.createElement("div");
         item.className = "item";
         item.dataset.id = id;
+        if (input === "photos") {
+          // Just a place for extra photos.
+          item.innerHTML =
+            '<div class="item-name"></div>' +
+            '<div class="photos" data-photos="' + id + '"></div>' +
+            '<button type="button" class="photo-btn wide" data-add-photo="' + id + '">📷 Add photos<span class="count"></span></button>';
+          item.querySelector(".item-name").textContent = name;
+          card.appendChild(item);
+          return;
+        }
         item.innerHTML =
           '<div class="item-head">' +
-            (sec.info ? '<label class="item-name" for="' + id + '"></label>' : '<div class="item-name"></div>') +
+            (input ? '<label class="item-name" for="' + id + '"></label>' : '<div class="item-name"></div>') +
             '<button type="button" class="photo-btn" data-add-photo="' + id + '" aria-label="Add photo">📷<span class="count"></span></button>' +
           '</div>' +
-          (sec.info
-            ? '<div class="info-row">' +
-                '<input class="info-input" id="' + id + '" name="' + id + '" autocomplete="off">' +
-                '<button type="button" class="info-na" data-na="' + id + '">N/A</button>' +
+          (input
+            ? '<div class="fill-row">' +
+                (input === "notes"
+                  ? '<textarea class="fill-input" id="' + id + '" name="' + id + '" rows="2"></textarea>'
+                  : '<input class="fill-input" id="' + id + '" name="' + id + '" autocomplete="off">') +
+                // A date always applies (and a date box can't hold "N/A").
+                (input === "date" ? "" : '<button type="button" class="fill-na" data-na="' + id + '">N/A</button>') +
               '</div>'
             : '<div class="seg" role="radiogroup">' +
-                '<label><input type="radio" name="' + id + '" value="Pass"><span>Pass</span></label>' +
-                '<label><input type="radio" name="' + id + '" value="Fail"><span>Fail</span></label>' +
-                '<label><input type="radio" name="' + id + '" value="N/A"><span>N/A</span></label>' +
+                answers.map(function (a) {
+                  return '<label><input type="radio" name="' + id + '" value="' + a + '"><span>' + a + '</span></label>';
+                }).join("") +
               '</div>' +
               '<div class="item-note" hidden>' +
-                '<input name="' + id + '_note" placeholder="What failed?" aria-label="What failed?">' +
+                '<input name="' + id + '_note" placeholder="' + ask + '" aria-label="' + ask + '">' +
               '</div>' +
               (def.passContacts
                 ? '<div class="item-pass" hidden><span class="label"></span>' +
@@ -796,20 +822,22 @@
                 : '')) +
           '<div class="photos" data-photos="' + id + '"></div>';
         item.querySelector(".item-name").textContent = name;
-        if (sec.info) {
-          var box = item.querySelector(".info-input");
-          if (def.input === "phone") box.type = "tel";
-          else if (def.input === "number") box.setAttribute("inputmode", "decimal");
-          else if (def.input === "caps") {
+        if (input) {
+          var box = item.querySelector(".fill-input");
+          if (input === "phone") box.type = "tel";
+          else if (input === "date") box.type = "date";
+          else if (input === "number") box.setAttribute("inputmode", "decimal");
+          else if (input === "caps") {
             box.setAttribute("autocapitalize", "characters");
             box.setAttribute("autocorrect", "off");
             box.spellcheck = false;
-          } else box.setAttribute("autocapitalize", "words");
-          item.querySelector(".info-na").setAttribute("aria-label", name + ": N/A");
+          } else if (input === "text") box.setAttribute("autocapitalize", "words");
+          var na = item.querySelector(".fill-na");
+          if (na) na.setAttribute("aria-label", name + ": N/A");
         }
         if (def.passInput) item.querySelector(".item-pass .label").textContent = def.passInput;
         if (def.passContacts) addContact(item.querySelector(".contacts"));
-        if (!sec.info) item.querySelector(".seg").setAttribute("aria-label", name);
+        if (!input) item.querySelector(".seg").setAttribute("aria-label", name);
         item.querySelector(".photo-btn").setAttribute("aria-label", "Add photo: " + name);
         card.appendChild(item);
       });
@@ -839,6 +867,10 @@
 
   function setKind(k) {
     $("inspectionKind").value = k;
+    // Date boxes start at today.
+    allItems().forEach(function (it) {
+      if (it.input === "date" && !fillValue(it.id)) form.elements[it.id].value = localDay(new Date().toISOString());
+    });
     refresh();
     saveDraft();
     window.scrollTo(0, 0);
@@ -850,15 +882,27 @@
       if (!sectionActive(sec)) return;
       sec.items.forEach(function (x, j) {
         var def = itemDef(x);
-        if (!sectionActive(def)) return;
-        out.push({ section: sec.section, name: def.name, info: !!sec.info, passInput: def.passInput, passContacts: def.passContacts, passInDetails: def.passInDetails, id: itemId(sec, i, j) });
+        var input = fillInput(sec, def);
+        // A photos area has nothing to answer.
+        if (!sectionActive(def) || input === "photos") return;
+        out.push({ section: sec.section, name: def.name, input: input, info: !!sec.info, passInput: def.passInput, passContacts: def.passContacts, passInDetails: def.passInDetails, id: itemId(sec, i, j) });
       });
     });
     return out;
   }
 
-  // What's typed in a Vehicle information box.
-  function infoValue(id) { return form.elements[id].value.trim(); }
+  // What's typed in a fill-in box.
+  function fillValue(id) { return form.elements[id].value.trim(); }
+
+  // A box's answer as the report shows it, with dates written out.
+  function fillText(id, input) {
+    var v = fillValue(id);
+    var d = input === "date" && v ? new Date(v + "T00:00") : null;
+    return d && !isNaN(d) ? d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : v;
+  }
+
+  // An item's answer: what's typed in its box, or the button picked.
+  function answerOf(it) { return it.input ? fillValue(it.id) : valueOf(it.id); }
 
   function valueOf(name) {
     var el = form.querySelector('input[name="' + name + '"]:checked');
@@ -1113,17 +1157,18 @@
     var done = 0;
     items.forEach(function (it) {
       var row = form.querySelector('.item[data-id="' + it.id + '"]');
-      if (it.info) {
-        var text = infoValue(it.id);
-        if (text) done++;
-        row.querySelector(".info-na").classList.toggle("on", text.toUpperCase() === "N/A");
+      var v = answerOf(it);
+      if (v) {
+        done++;
+        row.classList.remove("missing");
+      }
+      if (it.input) {
+        var na = row.querySelector(".fill-na");
+        if (na) na.classList.toggle("on", v.toUpperCase() === "N/A");
         return;
       }
-      var v = valueOf(it.id);
-      if (v) done++;
-      row.querySelector(".item-note").hidden = v !== "Fail";
+      row.querySelector(".item-note").hidden = !isProblem(v);
       if (it.passInput) row.querySelector(".item-pass").hidden = v !== "Pass";
-      if (v) row.classList.remove("missing");
     });
     $("progressText").textContent = currentKind() ? done + " / " + items.length : "";
   }
@@ -1226,36 +1271,27 @@
 
     if (usesVehicleCard(currentKind()) && !validateVehicleCard()) return false;
 
-    var blank = allItems().filter(function (it) { return it.info && !infoValue(it.id); })[0];
-    if (blank) {
-      var field = form.elements[blank.id];
-      field.classList.add("invalid");
-      showError("Please fill in " + blank.name + ", or tap N/A.", field);
-      return false;
-    }
-
-    var firstMissing = null, missing = 0;
-    allItems().forEach(function (it) {
-      if (it.info) return;
-      var row = form.querySelector('.item[data-id="' + it.id + '"]');
-      if (!valueOf(it.id)) {
-        missing++;
-        row.classList.add("missing");
-        if (!firstMissing) firstMissing = row;
-      }
+    // Every box filled in (or N/A) and every check answered.
+    var missing = allItems().filter(function (it) { return !answerOf(it); });
+    missing.forEach(function (it) {
+      form.querySelector('.item[data-id="' + it.id + '"]').classList.add("missing");
+      if (it.input) form.elements[it.id].classList.add("invalid");
     });
-    if (firstMissing) {
-      showError(missing + " checklist item" + (missing > 1 ? "s" : "") + " not answered.", firstMissing);
+    if (missing.length) {
+      var first = missing[0];
+      if (first.input) showError("Please fill in " + first.name + (first.input === "date" ? "." : ", or tap N/A."), form.elements[first.id]);
+      else showError(missing.length + " checklist item" + (missing.length > 1 ? "s" : "") + " not answered.",
+        form.querySelector('.item[data-id="' + first.id + '"]'));
       return false;
     }
 
     var noNote = allItems().filter(function (it) {
-      return valueOf(it.id) === "Fail" && !form.elements[it.id + "_note"].value.trim();
+      return isProblem(valueOf(it.id)) && !form.elements[it.id + "_note"].value.trim();
     })[0];
     if (noNote) {
       var input = form.elements[noNote.id + "_note"];
       input.classList.add("invalid");
-      showError("Please describe what failed: " + noNote.name, input);
+      showError((valueOf(noNote.id) === "No" ? "Please say what's wrong: " : "Please describe what failed: ") + noNote.name, input);
       return false;
     }
 
@@ -1325,7 +1361,7 @@
     });
     var isoDate = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
     var items = allItems();
-    var fails = items.filter(function (it) { return valueOf(it.id) === "Fail"; });
+    var fails = items.filter(function (it) { return isProblem(valueOf(it.id)); });
     var result = valueOf("result");
     var b = basics();
     var unit = b.unit;
@@ -1349,9 +1385,10 @@
       ["Vehicle operator" + (operators.length > 1 ? "s" : ""), operatorNames],
       ["Odometer", b.mileage],
       ["Site / route assigned", b.site],
-    ], info.map(function (it) { return [it.name, infoValue(it.id)]; }), [
+    ], info.map(function (it) { return [it.name, fillText(it.id, it.input)]; }), [
       ["Inspector", inspector],
-      ["Date", when],
+      // General reports have their own Date box, so this one is when it was sent.
+      [card ? "Date" : "Submitted", when],
       ["Inspection result", result === "Conditional Approval" ? result + " (approved pending repairs)" : result],
     ]);
     // Their photos (the vehicle photo, or e.g. the VIN plate) go with them.
@@ -1371,6 +1408,13 @@
           var def = itemDef(x);
           if (!sectionActive(def)) return null;
           var id = itemId(sec, i, j);
+          var input = fillInput(sec, def);
+          // A box shows what was written; a photos area only its photos, if any.
+          if (input === "photos" && !(photos[id] || []).length) return null;
+          if (input) {
+            return { name: def.name, fill: true, result: "", note: "", photos: photos[id] || [],
+              detail: input === "photos" ? "" : fillText(id, input) };
+          }
           var result = valueOf(id);
           var passValue = !def.passInput || result !== "Pass" ? ""
             : def.passContacts ? contactsText(id)
@@ -1378,7 +1422,8 @@
           return {
             name: def.name,
             result: result,
-            note: result === "Fail" ? form.elements[id + "_note"].value.trim() : "",
+            problem: isProblem(result),
+            note: isProblem(result) ? form.elements[id + "_note"].value.trim() : "",
             detail: !passValue ? "" : def.passContacts ? def.passInput + ":\n" + passValue : def.passInput + ": " + passValue,
             photos: photos[id] || [],
           };
@@ -1452,7 +1497,7 @@
       L.push("");
       L.push("[" + s.name + "]");
       s.items.forEach(function (it) {
-        L.push("  " + (it.result === "Pass" ? "PASS" : it.result === "Fail" ? "FAIL" : "N/A ") + "  " + it.name +
+        L.push("  " + (it.result.toUpperCase() + "    ").slice(0, 4) + "  " + it.name +
           (it.detail ? " (" + it.detail + ")" : ""));
       });
     });

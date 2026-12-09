@@ -10,7 +10,11 @@ It's a web app hosted on GitHub Pages, so there's nothing to download from an ap
 
 Opening the app first asks **"Is this for a Snow Inspection or a General Vehicle Inspection?"** Each one has its own checklist (`checklist` and `generalChecklist` in `config.js`) and its own policy text (`policy` and `generalPolicy`). The chosen type shows at the top of the form, and **Change** goes back to the choice. Answers aren't lost by changing. The report title, the email subject (e.g. "… general vehicle inspection …") and the PDF file name say which type it was. On **Sent reports**, you can filter by **Inspection type**, and the Excel report has an **Inspection type** column. Reports from before this change count as snow inspections.
 
-A **General Vehicle Inspection** starts with **1. Vehicle information** instead of the Vehicle & operators card. It has these boxes: customer, company, driver, driver phone, unit #, license plate, VIN, year / make / model, engine make, engine serial #, transmission serial #, mileage and engine hours. Each box must be filled in, or marked with its **N/A** button. Each box also has a 📷 button, for a photo of the VIN plate for example. On the report, these details go at the top, with their photos. The company, unit #, year / make / model, driver and mileage are what the report lists, email subject and Excel report show. In `config.js`, `info: true` makes a section of fill-in boxes, and each box's `role` says which of those details it is.
+A **General Vehicle Inspection** starts with **1. Vehicle information** instead of the Vehicle & operators card. It has these boxes: date (starts at today), work order #, customer, company, driver, driver phone, unit #, license plate, VIN, year / make / model, engine make, engine serial #, transmission serial #, mileage and engine hours. Each box must be filled in, or marked with its **N/A** button (the date just needs a date). Each box also has a 📷 button, for a photo of the VIN plate for example. On the report, these details go at the top, with their photos, and the time the report was sent is labelled **Submitted**. The company, unit #, year / make / model, driver and mileage are what the report lists, email subject and Excel report show.
+
+**2. Vehicle condition** mixes notes boxes (exterior, interior, existing damage, tires, battery condition, battery voltage) with **Yes / No / N/A** checks (lights, wipers / washers, mirrors, horns, backup alarm, safety equipment, seat belt, fire extinguisher, safety decal). A notes box must be filled in or marked N/A. A **No** needs a short note saying what's wrong, and counts as a problem, like a Fail: it's listed under **Problems found** and in the failed-item count. **Vehicle condition photos** at the end is just a place for extra photos. On the report, each note is printed under its item.
+
+In `config.js`, an item's `input` makes it a fill-in box instead of a check (`"text"`, `"caps"`, `"number"`, `"phone"`, `"date"`, `"notes"`, or `"photos"` for a photos-only area), and a section's `answers: "Yes/No"` gives its checks Yes / No / N/A buttons. `info: true` makes a whole section of fill-in boxes that go at the top of the report, and each box's `role` says which of the listed details it is.
 
 1. They enter the **company**, the **operators for this vehicle** with a 📷 photo of each operator's driver's license (**+ Add another operator** for more), the vehicle type (tap **Truck** or **Machine**, then pick from the list; **Other** asks what kind), the unit #, a 📷 **vehicle photo**, the odometer, and site/route.
 2. They mark each item **Pass / Fail / N/A**. A **Fail** requires a short note.
@@ -26,7 +30,7 @@ Progress and photos are saved on the phone as they go, so closing the app doesn'
 - A status badge: **ALL PASS**, **N FAILED ITEMS** or **OUT OF SERVICE**
 - Company, vehicle, operators, inspector, date, odometer and site details, plus the vehicle photo
 - A red **Problems found** box listing every failed item with its note
-- The full checklist with Pass/Fail/N/A for every item, and photos under the item they belong to
+- The full checklist with Pass/Fail/N/A (Yes/No/N/A where a section uses it) for every item, any notes typed in, and photos under the item they belong to
 - An **Operators & licenses** section with each operator's license photo
 - Notes, the Cow Bay policy text, and the inspector's certification
 
@@ -104,7 +108,7 @@ If you later change `email-sender.gs`, use **Deploy**, then **Manage deployments
 - **`emailServiceUrl`**: the Apps Script URL for automatic emailing (blank = manual)
 - **`vehicleTypes`**: the Truck and Machine lists drivers pick from
 - **`inspectionTypes`**: the button names and titles for the Snow and General inspections
-- **`checklist`** / **`generalChecklist`**: sections and items for each type. Add, remove or rename freely.
+- **`checklist`** / **`generalChecklist`**: sections and items for each type. Add, remove or rename freely. The comment above `generalChecklist` lists the kinds of fill-in boxes.
 - **`policy`** / **`generalPolicy`**: the paragraphs shown before sign-off and printed on the report, for each type
 
 After changing any file, bump `APP_VERSION` in `version.js` (e.g. `v9` to `v10`) so phones pick up the new version. The version shows at the bottom of the form, which is a quick way to check a phone is up to date.
