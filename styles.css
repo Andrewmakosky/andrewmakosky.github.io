@@ -88,6 +88,29 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 16px 32px; }
 }
 .card h2 { margin: 0 0 12px; font-size: 18px; }
 
+/* Checklist sections open and close by tapping the heading, which shows how
+   many items are done: green with a ✓ when all are, red if one was missed. */
+.card.sec { padding: 0; }
+.card.sec h2 { margin: 0; }
+.sec-toggle {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px;
+  padding: 14px 16px; font: inherit; font-weight: 700; line-height: 1.25; text-align: left;
+  color: var(--text); background: none; border: 0; border-radius: var(--radius); cursor: pointer;
+}
+.sec-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sec-title { flex: 1; min-width: 0; }
+.sec-count { flex: none; font-size: 14px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sec.done .sec-count { color: var(--ok); }
+.sec.done .sec-count::before { content: "✓ "; }
+.sec.has-missing .sec-count { color: var(--fail); }
+/* A chevron: down when closed, up when open. */
+.sec-toggle::after {
+  content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 0;
+  border: solid var(--muted); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
+.sec-toggle[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: 4px; }
+.sec-body { padding: 0 16px 16px; }
+
 .field { display: block; margin: 0 0 12px; border: 0; padding: 0; min-width: 0; }
 .field > span, .field > legend, .field .label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; padding: 0; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -110,7 +133,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 /* Checklist items */
 .item { padding: 12px 0; border-top: 1px solid var(--line); }
 .item:first-of-type,
-h2 + .item[hidden] + .item { border-top: 0; padding-top: 0; }
+.item[hidden]:first-of-type + .item { border-top: 0; padding-top: 0; }
 .item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .item-name { font-weight: 600; padding-top: 6px; }
 .item.missing .item-name { color: var(--fail); }

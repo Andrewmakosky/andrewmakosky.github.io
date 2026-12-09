@@ -14,6 +14,7 @@ var FILES = [
   "version.js",
   "manifest.webmanifest",
   "images/logo.jpg",
+  "images/cb-logo.png",
   "icons/icon.svg",
   "icons/icon-180.png",
   "icons/icon-192.png",
