@@ -98,15 +98,16 @@
       y += rowH;
     }
 
-    // ---- vehicle photo ----
-    if (d.vehiclePhotos && d.vehiclePhotos.length) {
+    // ---- photos of the details: the vehicle photo, or e.g. the VIN plate ----
+    (d.detailPhotos || []).forEach(function (g) {
+      if (!g.photos.length) return;
       ensure(30);
       font("normal", 9);
       color(MUTED);
-      doc.text("VEHICLE PHOTO", M, y);
+      doc.text(clean(g.label).toUpperCase() + (g.photos.length > 1 ? " PHOTOS" : " PHOTO"), M, y);
       y += 8;
-      drawPhotos(d.vehiclePhotos, 0);
-    }
+      drawPhotos(g.photos, 0);
+    });
 
     // ---- problems summary ----
     var fails = [];
