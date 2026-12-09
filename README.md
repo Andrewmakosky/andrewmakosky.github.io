@@ -14,6 +14,8 @@ A **General Vehicle Inspection** starts with **1. Vehicle information** instead 
 
 **2. Vehicle condition** mixes notes boxes (exterior, interior, existing damage, tires, battery condition, battery voltage) with **Yes / No / N/A** checks (lights, wipers / washers, mirrors, horns, backup alarm, safety equipment, seat belt, fire extinguisher, safety decal). A notes box must be filled in or marked N/A. A **No** needs a short note saying what's wrong, and counts as a problem, like a Fail: it's listed under **Problems found** and in the failed-item count. **Vehicle condition photos** at the end is just a place for extra photos. On the report, each note is printed under its item.
 
+**3. Fluids & levels** has **Pass / Fail / N/A** checks, like the snow checklist (a Fail needs a note). They cover engine oil, coolant, DEF, fuel, hydraulic oil, power steering fluid, differential oil, transfer case oil, brake fluid, windshield washer fluid, air dryer purge and air tanks drained. A **Leaks noted** notes box comes last.
+
 In `config.js`, an item's `input` makes it a fill-in box instead of a check (`"text"`, `"caps"`, `"number"`, `"phone"`, `"date"`, `"notes"`, or `"photos"` for a photos-only area), and a section's `answers: "Yes/No"` gives its checks Yes / No / N/A buttons. `info: true` makes a whole section of fill-in boxes that go at the top of the report, and each box's `role` says which of the listed details it is.
 
 1. They enter the **company**, the **operators for this vehicle** with a 📷 photo of each operator's driver's license (**+ Add another operator** for more), the vehicle type (tap **Truck** or **Machine**, then pick from the list; **Other** asks what kind), the unit #, a 📷 **vehicle photo**, the odometer, and site/route.
