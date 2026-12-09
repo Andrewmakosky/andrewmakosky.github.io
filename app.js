@@ -141,6 +141,7 @@
 
   function renderReports() {
     updateCount();
+    updateKindSwitch();
     var list = pendingReports().filter(matchesFilters);
     var box = $("reportList");
     box.innerHTML = "";
@@ -161,7 +162,7 @@
           '<button type="button" class="btn ghost danger" data-act="delete">Delete</button>' +
         '</div>';
       el.querySelector(".report-title").textContent = "Unit " + r.unit + " — " + r.vehicleType;
-      el.querySelector(".report-meta").textContent = [kindLabel(reportKind(r)), r.company, r.inspector, new Date(r.createdAt).toLocaleString(undefined, {
+      el.querySelector(".report-meta").textContent = [r.company, r.inspector, new Date(r.createdAt).toLocaleString(undefined, {
         month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
       })].filter(Boolean).join(" · ");
       var badge = el.querySelector(".badge");
@@ -319,14 +320,35 @@
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   }
 
-  function matchesFilters(r) {
+  // Sent reports shows one type at a time: Snow or General (remembered on this device).
+  var REPORTS_KIND_KEY = "checklist-reports-kind";
+  var reportsKind = KINDS[load(REPORTS_KIND_KEY)] ? load(REPORTS_KIND_KEY) : Object.keys(KINDS)[0];
+
+  // Whether a report is shown: the chosen type, and it matches the search and filters.
+  function matchesFilters(r) { return reportKind(r) === reportsKind && matchesSearchAndFilters(r); }
+
+  // The search and filters, whatever the type (also used to count each side of the switch).
+  function matchesSearchAndFilters(r) {
     if (!matchesSearch(r)) return false;
     var day = localDay(submittedAt(r));
     if ($("filterFrom").value && day < $("filterFrom").value) return false;
     if ($("filterTo").value && day > $("filterTo").value) return false;
     if ($("filterStatus").value && r.result !== $("filterStatus").value) return false;
-    if ($("filterKind").value && reportKind(r) !== $("filterKind").value) return false;
     return true;
+  }
+
+  // The switch: which type is shown, and how many reports each has (with
+  // the search and filters applied). Counts wait until the list has loaded.
+  function updateKindSwitch() {
+    var loaded = $("unlockForm").hidden && sharedVersion > 0;
+    var all = pendingReports().concat(loaded ? sharedReports : []);
+    $("reportKinds").querySelectorAll("label").forEach(function (l) {
+      var input = l.querySelector("input");
+      input.checked = input.value === reportsKind;
+      var n = all.filter(function (r) { return reportKind(r) === input.value && matchesSearchAndFilters(r); }).length;
+      l.querySelector("small").textContent = loaded || n ? n + " report" + (n === 1 ? "" : "s") : "";
+    });
+    $("sharedTitle").textContent = kindLabel(reportsKind) + " reports";
   }
 
   function updateFilterCount() {
@@ -334,7 +356,7 @@
     var n = sharedReports.filter(matchesFilters).length;
     $("exportBtn").disabled = !n;
     $("filterCount").textContent = !unlocked ? "Unlock All reports below to export."
-      : n + " report" + (n === 1 ? "" : "s") + " match these filters.";
+      : n + (n === 1 ? " report matches" : " reports match") + " these filters.";
   }
 
   function exportExcel() {
@@ -361,28 +383,36 @@
     });
     chain.then(function () {
       var when = function (iso) { return iso ? formatWhen(iso) : ""; };
-      var rows = [["Date submitted", "Last updated", "Inspection type", "Company", "Vehicle type", "Unit / vehicle #", "Operator(s)",
-        "Odometer", "Site / route assigned", "Inspector", "GPS ID", "Status", "Failed items", "Failed item notes"]];
-      list.forEach(function (r) {
-        rows.push([
-          when(submittedAt(r)),
-          r.originalAt ? when(r.createdAt) : "",
-          kindLabel(reportKind(r)),
-          r.company || "", r.vehicleType || "", r.unit || "", r.operators || "",
-          r.odometer || "", r.site || "", r.inspector || "", r.gpsId || "",
-          r.result || "",
-          r.hasDetails ? Number(r.failedCount) || 0 : "",
-          r.hasDetails ? (r.failedNotes || "") : "Details not available (submitted before they were recorded)",
-        ]);
-      });
+      // The columns, in each type's own words. Site / route and GPS ID are
+      // snow-only (from the Vehicle & operators card and section 9).
+      var card = usesVehicleCard(reportsKind);
+      var field = function (k) { return function (r) { return r[k] || ""; }; };
+      var cols = [
+        ["Date submitted", function (r) { return when(submittedAt(r)); }, 20],
+        ["Last updated", function (r) { return r.originalAt ? when(r.createdAt) : ""; }, 20],
+        ["Company", field("company"), 22],
+        [card ? "Vehicle type" : "Year / make / model", field("vehicleType"), 32],
+        [card ? "Unit / vehicle #" : "Unit #", field("unit"), 14],
+        [card ? "Operator(s)" : "Driver", field("operators"), 24],
+        [card ? "Odometer" : "Mileage", field("odometer"), 12],
+        card && ["Site / route assigned", field("site"), 24],
+        ["Inspector", field("inspector"), 18],
+        card && ["GPS ID", field("gpsId"), 14],
+        ["Status", field("result"), 22],
+        ["Failed items", function (r) { return r.hasDetails ? Number(r.failedCount) || 0 : ""; }, 10],
+        ["Failed item notes", function (r) {
+          return r.hasDetails ? (r.failedNotes || "") : "Details not available (submitted before they were recorded)";
+        }, 60],
+      ].filter(Boolean);
+      var rows = [cols.map(function (c) { return c[0]; })];
+      list.forEach(function (r) { rows.push(cols.map(function (c) { return c[1](r); })); });
       var from = $("filterFrom").value, to = $("filterTo").value, status = $("filterStatus").value;
-      var kindName = $("filterKind").value ? "_" + kindLabel($("filterKind").value).replace(/\s+/g, "-") : "";
-      var name = "Inspection_Report" + kindName +
+      var name = "Inspection_Report_" + kindLabel(reportsKind).replace(/\s+/g, "-") +
         (from || to ? "_" + (from || "start") + "_to_" + (to || "today") : "_" + localDay(new Date().toISOString())) +
         (status ? "_" + status.replace(/\s+/g, "-") : "") + ".xlsx";
       downloadBlob(window.buildXlsx(rows, {
         sheetName: "Inspections",
-        widths: [20, 20, 24, 22, 32, 14, 24, 12, 24, 18, 14, 22, 10, 60],
+        widths: cols.map(function (c) { return c[2]; }),
       }), name);
       toast("Excel report downloaded (" + list.length + " report" + (list.length === 1 ? "" : "s") + ").");
     }).catch(function (err) {
@@ -412,6 +442,7 @@
     if (state !== "ready") { $("sharedList").innerHTML = ""; $("sharedEmpty").hidden = state !== "loading"; }
     if (state === "loading") $("sharedEmpty").textContent = "Loading reports…";
     updateFilterCount();
+    updateKindSwitch();
   }
 
   function loadShared() {
@@ -455,12 +486,15 @@
   function renderShared() {
     updateCount();
     updateFilterCount();
+    updateKindSwitch();
     var list = sharedReports.filter(matchesFilters);
     var box = $("sharedList");
     box.innerHTML = "";
     if ($("unlockForm").hidden === false) return;
     $("sharedEmpty").hidden = list.length > 0;
-    $("sharedEmpty").textContent = sharedReports.length ? "No reports match your search or filters." : "No reports have been saved yet.";
+    $("sharedEmpty").textContent = !sharedReports.length ? "No reports have been saved yet."
+      : !sharedReports.some(function (r) { return reportKind(r) === reportsKind; }) ? "No " + kindLabel(reportsKind).toLowerCase() + " reports yet."
+      : "No reports match your search or filters.";
     var canManage = sharedVersion >= 4;
     list.forEach(function (r) {
       var el = document.createElement("div");
@@ -476,7 +510,7 @@
           '<button type="button" class="btn ghost danger" data-act="delete">Delete</button>' +
         '</div>';
       el.querySelector(".report-title").textContent = "Unit " + r.unit + " — " + r.vehicleType;
-      el.querySelector(".report-meta").textContent = [kindLabel(reportKind(r)), r.company, r.inspector, formatWhen(r.createdAt),
+      el.querySelector(".report-meta").textContent = [r.company, r.inspector, formatWhen(r.createdAt),
         r.originalAt ? "updated" : ""].filter(Boolean).join(" · ");
       var badge = el.querySelector(".badge");
       badge.textContent = r.result;
@@ -714,6 +748,7 @@
     $("formView").hidden = reports || newTabView !== "formView";
     $("doneView").hidden = reports || newTabView !== "doneView";
     $("progressText").parentNode.style.visibility = reports ? "hidden" : "";
+    showBrand(reports ? reportsKind : currentKind());
     if (reports) { renderReports(); loadShared(); }
     window.scrollTo(0, 0);
   }
@@ -742,16 +777,13 @@
       b.addEventListener("click", function () { setKind(k); });
       $("kindChoices").appendChild(b);
 
-      var o = document.createElement("option");
-      o.value = k;
-      o.textContent = kindLabel(k);
-      $("filterKind").appendChild(o);
+      // Its side of the Snow / General switch on Sent reports.
+      var l = document.createElement("label");
+      l.innerHTML = '<input type="radio" name="reportKind"><span><b></b><small></small></span>';
+      l.querySelector("input").value = k;
+      l.querySelector("b").textContent = KINDS[k].short || kindLabel(k);
+      $("reportKinds").appendChild(l);
     });
-    var all = document.createElement("option");
-    all.value = "";
-    all.textContent = "All inspection types";
-    $("filterKind").insertBefore(all, $("filterKind").firstChild);
-    $("filterKind").value = "";
 
     var cats = $("vehicleCategory");
     Object.keys(CFG.vehicleTypes || {}).forEach(function (c) {
@@ -888,6 +920,15 @@
 
   var shownKind = null;
   var LOGO = { src: $("topbarLogo").getAttribute("src"), alt: $("topbarLogo").alt };
+
+  // The title and logo at the top for a type (config.js), or the usual ones.
+  // They follow the inspection on the form, or the type shown on Sent reports.
+  function showBrand(k) {
+    var t = KINDS[k] || {};
+    $("brandName").textContent = t.title || CFG.appTitle || "";
+    $("topbarLogo").src = t.logo || LOGO.src;
+    $("topbarLogo").alt = t.logoAlt || LOGO.alt;
+  }
   // Title, type bar and policy text for the chosen inspection type.
   function showKind() {
     var k = currentKind();
@@ -895,10 +936,7 @@
     form.hidden = !k;
     if (k === shownKind) return;
     shownKind = k;
-    $("brandName").textContent = (KINDS[k] || {}).title || CFG.appTitle || "";
-    // The type's own logo (config.js), or the usual one.
-    $("topbarLogo").src = (KINDS[k] || {}).logo || LOGO.src;
-    $("topbarLogo").alt = (KINDS[k] || {}).logoAlt || LOGO.alt;
+    if ($("reportsView").hidden) showBrand(k);
     $("kindText").textContent = kindLabel(k);
     var pol = $("policy");
     pol.innerHTML = "";
@@ -1891,8 +1929,15 @@
     loadShared();
   });
   $("sharedRefresh").addEventListener("click", loadShared);
-  ["filterFrom", "filterTo", "filterKind", "filterStatus"].forEach(function (id) {
+  ["filterFrom", "filterTo", "filterStatus"].forEach(function (id) {
     $(id).addEventListener("change", function () { renderReports(); renderShared(); });
+  });
+  $("reportKinds").addEventListener("change", function (e) {
+    reportsKind = e.target.value;
+    store(REPORTS_KIND_KEY, reportsKind);
+    showBrand(reportsKind);
+    renderReports();
+    renderShared();
   });
   $("exportBtn").addEventListener("click", exportExcel);
   // Back to the snow / general choice. Answers stay, so picking it again loses nothing.
