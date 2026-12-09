@@ -12,8 +12,6 @@
     Fail: { fg: [180, 35, 24], bg: [253, 232, 230] },
     "N/A": { fg: [90, 107, 123], bg: [233, 238, 243] },
   };
-  COLORS.Yes = COLORS.Pass;
-  COLORS.No = COLORS.Fail;
   var STATUS = {
     ok: { fg: [255, 255, 255], bg: [31, 122, 58] },
     issues: { fg: [255, 255, 255], bg: [196, 98, 16] },
@@ -196,7 +194,9 @@
 
         // Fill-in boxes have no result pill, just what was written (detail).
         if (!it.fill) {
-          var c = COLORS[it.result] || COLORS["N/A"];
+          // Red for the problem answer (Fail, No, or e.g. Yes for "Check
+          // Engine Light On"), grey for N/A, green otherwise.
+          var c = it.problem ? COLORS.Fail : it.result === "N/A" ? COLORS["N/A"] : COLORS.Pass;
           color(c.bg, "fill");
           doc.roundedRect(M, y - 10, PILL, 15, 3, 3, "F");
           font("bold", 8.5);

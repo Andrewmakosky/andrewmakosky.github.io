@@ -194,6 +194,8 @@ window.APP_CONFIG = {
   // Item IDs start with "g", so the two checklists' answers never mix.
   // answers: "Yes/No" gives a section's checks Yes / No / N/A buttons instead
   // of Pass / Fail / N/A. No then needs a note and counts as a problem, like Fail.
+  // An item with problem: "Yes" makes Yes its problem answer instead, for
+  // questions where Yes is bad ("Check Engine Light On").
   // An item with input: is a fill-in box instead of a check. It must be
   // filled in or marked N/A. The kinds of box:
   //   "text" plain, "caps" capitals with no autocorrect (VINs, plates, serial #s),
@@ -267,6 +269,30 @@ window.APP_CONFIG = {
         "Air Dryer Purge",
         "Air Tanks Drained",
         { name: "Leaks Noted", input: "notes" },
+      ],
+    },
+    {
+      number: "4",
+      section: "Safety inspection",
+      answers: "Yes/No",
+      items: [
+        // For warning lights, Yes (the light is on) is the problem answer.
+        { name: "Check Engine Light On", problem: "Yes" },
+        { name: "Warning Lights On", problem: "Yes" },
+        { name: "Active Fault Codes", input: "caps" },
+        { name: "ABS Light On", problem: "Yes" },
+        { name: "DEF Warning On", problem: "Yes" },
+        { name: "Air Pressure (PSI)", input: "number" },
+        "Parking Brake Operational",
+        "Service Brake Operational",
+        "Brake Pads in Good Condition",
+        "Suspension in Good Condition",
+        "Steering Operation Checked",
+        "Driveline / U-Joint Checked",
+        "PTO / Hydraulic Operational",
+        "Seat Belts Checked",
+        "Fire Extinguisher Checked",
+        "Safety Decal Present",
       ],
     },
   ],

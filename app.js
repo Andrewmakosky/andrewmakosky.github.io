@@ -29,9 +29,12 @@
   function kindPolicy(k) { return (k === "general" ? CFG.generalPolicy : CFG.policy) || []; }
 
   // Check buttons: a section's answers (config.js), then N/A. The second one
-  // is the problem answer: it needs a note and counts as a failed item.
+  // is the problem answer, unless an item says otherwise (problem: "Yes" for
+  // "Check Engine Light On"). A problem answer needs a note and counts as a
+  // failed item.
   var ANSWERS = { "Pass/Fail": ["Pass", "Fail"], "Yes/No": ["Yes", "No"] };
-  function isProblem(v) { return v === "Fail" || v === "No"; }
+  function answersOf(sec) { return ANSWERS[sec.answers] || ANSWERS["Pass/Fail"]; }
+  function problemAnswer(sec, def) { return def.problem || answersOf(sec)[1]; }
 
   // The kind of fill-in box an item is ("text", "caps", "notes", "photos"…),
   // or "" for a check with answer buttons.
@@ -260,7 +263,7 @@
         // Fill-in boxes hold whatever was typed, so only checks are answers.
         if (!active(def) || fillInput(sec, def)) return;
         var id = itemId(sec, i, j);
-        if (isProblem(data[id])) fails.push(def.name + ": " + (data[id + "_note"] || "").trim());
+        if (data[id] === problemAnswer(sec, def)) fails.push(def.name + ": " + (data[id + "_note"] || "").trim());
         if (def.passInDetails && data[id] === "Pass") gps = (data[id + "_pass"] || "").trim();
       });
     });
@@ -772,8 +775,9 @@
         var name = def.name;
         var id = itemId(sec, i, j);
         var input = fillInput(sec, def);
-        var answers = (ANSWERS[sec.answers] || ANSWERS["Pass/Fail"]).concat("N/A");
-        var ask = answers[1] === "Fail" ? "What failed?" : "What's wrong?";
+        var answers = answersOf(sec).concat("N/A");
+        var bad = problemAnswer(sec, def);
+        var ask = bad === "Fail" ? "What failed?" : "What's wrong?";
         var item = document.createElement("div");
         item.className = "item";
         item.dataset.id = id;
@@ -801,8 +805,10 @@
                 (input === "date" ? "" : '<button type="button" class="fill-na" data-na="' + id + '">N/A</button>') +
               '</div>'
             : '<div class="seg" role="radiogroup">' +
+                // The problem answer turns red when picked, the other one green.
                 answers.map(function (a) {
-                  return '<label><input type="radio" name="' + id + '" value="' + a + '"><span>' + a + '</span></label>';
+                  var cls = a === "N/A" ? "" : a === bad ? ' class="bad"' : ' class="good"';
+                  return '<label' + cls + '><input type="radio" name="' + id + '" value="' + a + '"><span>' + a + '</span></label>';
                 }).join("") +
               '</div>' +
               '<div class="item-note" hidden>' +
@@ -885,7 +891,8 @@
         var input = fillInput(sec, def);
         // A photos area has nothing to answer.
         if (!sectionActive(def) || input === "photos") return;
-        out.push({ section: sec.section, name: def.name, input: input, info: !!sec.info, passInput: def.passInput, passContacts: def.passContacts, passInDetails: def.passInDetails, id: itemId(sec, i, j) });
+        out.push({ section: sec.section, name: def.name, input: input, problem: input ? "" : problemAnswer(sec, def),
+          info: !!sec.info, passInput: def.passInput, passContacts: def.passContacts, passInDetails: def.passInDetails, id: itemId(sec, i, j) });
       });
     });
     return out;
@@ -903,6 +910,9 @@
 
   // An item's answer: what's typed in its box, or the button picked.
   function answerOf(it) { return it.input ? fillValue(it.id) : valueOf(it.id); }
+
+  // Whether a check (from allItems()) was given its problem answer.
+  function hasProblem(it) { return !it.input && valueOf(it.id) === it.problem; }
 
   function valueOf(name) {
     var el = form.querySelector('input[name="' + name + '"]:checked');
@@ -1167,7 +1177,7 @@
         if (na) na.classList.toggle("on", v.toUpperCase() === "N/A");
         return;
       }
-      row.querySelector(".item-note").hidden = !isProblem(v);
+      row.querySelector(".item-note").hidden = v !== it.problem;
       if (it.passInput) row.querySelector(".item-pass").hidden = v !== "Pass";
     });
     $("progressText").textContent = currentKind() ? done + " / " + items.length : "";
@@ -1286,12 +1296,12 @@
     }
 
     var noNote = allItems().filter(function (it) {
-      return isProblem(valueOf(it.id)) && !form.elements[it.id + "_note"].value.trim();
+      return hasProblem(it) && !form.elements[it.id + "_note"].value.trim();
     })[0];
     if (noNote) {
       var input = form.elements[noNote.id + "_note"];
       input.classList.add("invalid");
-      showError((valueOf(noNote.id) === "No" ? "Please say what's wrong: " : "Please describe what failed: ") + noNote.name, input);
+      showError((noNote.problem === "Fail" ? "Please describe what failed: " : "Please say what's wrong: ") + noNote.name, input);
       return false;
     }
 
@@ -1361,7 +1371,7 @@
     });
     var isoDate = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
     var items = allItems();
-    var fails = items.filter(function (it) { return isProblem(valueOf(it.id)); });
+    var fails = items.filter(hasProblem);
     var result = valueOf("result");
     var b = basics();
     var unit = b.unit;
@@ -1416,14 +1426,15 @@
               detail: input === "photos" ? "" : fillText(id, input) };
           }
           var result = valueOf(id);
+          var problem = result === problemAnswer(sec, def);
           var passValue = !def.passInput || result !== "Pass" ? ""
             : def.passContacts ? contactsText(id)
             : form.elements[id + "_pass"].value.trim();
           return {
             name: def.name,
             result: result,
-            problem: isProblem(result),
-            note: isProblem(result) ? form.elements[id + "_note"].value.trim() : "",
+            problem: problem,
+            note: problem ? form.elements[id + "_note"].value.trim() : "",
             detail: !passValue ? "" : def.passContacts ? def.passInput + ":\n" + passValue : def.passInput + ": " + passValue,
             photos: photos[id] || [],
           };
