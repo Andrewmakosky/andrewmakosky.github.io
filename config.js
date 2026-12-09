@@ -250,6 +250,25 @@ window.APP_CONFIG = {
         { name: "Vehicle Condition Photos", input: "photos" },
       ],
     },
+    {
+      number: "3",
+      section: "Fluids & levels",
+      items: [
+        "Engine Oil Level",
+        "Coolant Level",
+        "DEF Level",
+        "Fuel Level",
+        "Hydraulic Oil Level",
+        "Power Steering Fluid",
+        "Differential Oil Level",
+        "Transfer Case Oil Level",
+        "Brake Fluid",
+        "Windshield Washer Fluid",
+        "Air Dryer Purge",
+        "Air Tanks Drained",
+        { name: "Leaks Noted", input: "notes" },
+      ],
+    },
   ],
 
   // Shown above the sign-off on SNOW inspections and printed on their reports.
