@@ -192,41 +192,32 @@ window.APP_CONFIG = {
 
   // The GENERAL vehicle inspection checklist. Same rules as the snow one.
   // Item IDs start with "g", so the two checklists' answers never mix.
-  // PLACEHOLDER: replace with the real general inspection list.
+  // A section with info: true has a fill-in box for each item instead of
+  // Pass / Fail / N/A. Each box must be filled in or marked N/A, and the
+  // section takes the place of the "Vehicle & operators" card. Per item:
+  //   input: "caps"   types in capitals with no autocorrect (VINs, plates, serial #s)
+  //   input: "number" brings up the number keypad, input: "phone" the phone keypad
+  //   role: "company", "unit", "vehicle", "driver" or "mileage" marks the box
+  //         the report lists, email subject and Excel report use for that detail
   generalChecklist: [
     {
       number: "1",
-      section: "Paperwork",
+      section: "Vehicle information",
+      info: true,
       items: [
-        "Registration in vehicle",
-        "Insurance card in vehicle",
-        "State inspection current",
-      ],
-    },
-    {
-      number: "2",
-      section: "Lights & visibility",
-      items: [
-        "Headlights, brake lights & turn signals",
-        "Windshield, wipers & mirrors",
-      ],
-    },
-    {
-      number: "3",
-      section: "Tires, brakes & fluids",
-      items: [
-        "Tires & wheels",
-        "Brakes",
-        "Fluid levels / no leaks",
-      ],
-    },
-    {
-      number: "4",
-      section: "Safety equipment",
-      items: [
-        "Horn & backup alarm",
-        "Seat belts",
-        "Fire extinguisher & first aid kit",
+        "Customer Name",
+        { name: "Company Name", role: "company" },
+        { name: "Driver Name", role: "driver" },
+        { name: "Driver Phone #", input: "phone" },
+        { name: "Unit #", input: "caps", role: "unit" },
+        { name: "License Plate #", input: "caps" },
+        { name: "VIN #", input: "caps" },
+        { name: "Year / Make / Model of Vehicle", role: "vehicle" },
+        "Engine Make",
+        { name: "Engine Serial #", input: "caps" },
+        { name: "Transmission Serial #", input: "caps" },
+        { name: "Mileage", input: "number", role: "mileage" },
+        { name: "Engine Hours", input: "number" },
       ],
     },
   ],

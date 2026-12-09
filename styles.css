@@ -118,6 +118,15 @@ h2 + .item[hidden] + .item { border-top: 0; padding-top: 0; }
 .item-note[hidden] { display: none; }
 .item-pass { display: block; margin-top: 8px; }
 .item-pass .label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+/* Fill-in boxes (Vehicle information): the box, then an N/A button. */
+.info-row { display: flex; gap: 6px; }
+.info-row input { flex: 1; min-width: 0; }
+.info-na {
+  flex: none; width: 64px;
+  font: inherit; font-weight: 700; color: var(--text);
+  background: var(--card); border: 2px solid var(--line); border-radius: 10px; cursor: pointer;
+}
+.info-na.on { background: var(--na-bg); border-color: var(--na); color: var(--na); }
 
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .seg-2 { grid-template-columns: 1fr 1fr; }

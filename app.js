@@ -28,6 +28,12 @@
   function kindLabel(k) { return (KINDS[k] || {}).label || ""; }
   function kindPolicy(k) { return (k === "general" ? CFG.generalPolicy : CFG.policy) || []; }
 
+  // A checklist with its own fill-in Vehicle information section (info: true
+  // in config.js) uses that instead of the Vehicle & operators card.
+  function usesVehicleCard(k) {
+    return !SECTIONS.some(function (sec) { return sec.kind === k && sec.info; });
+  }
+
   // Which kind a report is. Reports logged before this existed are snow.
   function reportKind(r) {
     var t = String(r.inspectionType || "");
@@ -239,7 +245,7 @@
     var active = function (x) { return (!x.kind || x.kind === kind) && (!x.onlyFor || x.onlyFor === cat); };
     var fails = [], gps = "";
     SECTIONS.forEach(function (sec, i) {
-      if (!active(sec)) return;
+      if (!active(sec) || sec.info) return;
       sec.items.forEach(function (x, j) {
         var def = itemDef(x);
         if (!active(def)) return;
@@ -248,16 +254,48 @@
         if (def.passInDetails && data[id] === "Pass") gps = (data[id + "_pass"] || "").trim();
       });
     });
+    var b = basicsOf(data);
     return {
       inspectionType: kindLabel(kind),
-      operators: (data.operators || []).map(function (o) { return o.name; }).filter(Boolean).join(", "),
-      odometer: data.odometer || "",
-      site: data.site || "",
+      operators: b.driver,
+      odometer: b.mileage,
+      site: b.site,
       gpsId: gps,
       failedCount: fails.length,
       failedNotes: fails.join("\n"),
     };
   }
+
+  // Company, unit #, vehicle, driver(s), mileage and site from form answers
+  // (formData() shape): what the report lists, email subject and Excel
+  // report show. Snow inspections have them in the Vehicle & operators
+  // card; general ones in the Vehicle information boxes with a role.
+  function basicsOf(data) {
+    var kind = data.inspectionKind || "snow";
+    if (usesVehicleCard(kind)) {
+      var other = (data.vehicleOther || "").trim();
+      return {
+        company: (data.company || "").trim(),
+        unit: (data.unit || "").trim(),
+        vehicle: !data.vehicleCategory ? "" : data.vehicleCategory + ": " +
+          (data.vehicleType === "Other" && other ? "Other - " + other : data.vehicleType || ""),
+        driver: (data.operators || []).map(function (o) { return o.name; }).filter(Boolean).join(", "),
+        mileage: (data.odometer || "").trim(),
+        site: (data.site || "").trim(),
+      };
+    }
+    var b = { company: "", unit: "", vehicle: "", driver: "", mileage: "", site: "" };
+    SECTIONS.forEach(function (sec, i) {
+      if (sec.kind !== kind || !sec.info) return;
+      sec.items.forEach(function (x, j) {
+        var role = itemDef(x).role;
+        if (role in b) b[role] = (data[itemId(sec, i, j)] || "").trim();
+      });
+    });
+    return b;
+  }
+
+  function basics() { return basicsOf(formData()); }
 
   // ---------- filter & Excel export ----------
   function submittedAt(r) { return r.originalAt || r.createdAt; }
@@ -556,7 +594,9 @@
   }
 
   function formHasData() {
-    return !!($("company").value.trim() || $("unit").value.trim() || form.querySelector('.item input[type="radio"]:checked'));
+    return !!($("company").value.trim() || $("unit").value.trim() ||
+      form.querySelector('.item input[type="radio"]:checked') ||
+      Array.prototype.some.call(form.querySelectorAll(".info-input"), function (el) { return el.value.trim(); }));
   }
 
   function loadDrafts() {
@@ -604,12 +644,13 @@
   }
 
   function saveForLater() {
+    var b = basics();
     var d = {
       id: (editing && editing.draftId) || Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       savedAt: new Date().toISOString(),
-      unit: $("unit").value.trim(),
-      company: $("company").value.trim(),
-      vehicleType: valueOf("vehicleCategory") ? vehicleTypeText() : "",
+      unit: b.unit,
+      company: b.company,
+      vehicleType: b.vehicle,
       reportId: editing && editing.reportId,
       originalAt: editing && editing.originalAt,
       state: captureState(),
@@ -725,34 +766,50 @@
         item.dataset.id = id;
         item.innerHTML =
           '<div class="item-head">' +
-            '<div class="item-name"></div>' +
+            (sec.info ? '<label class="item-name" for="' + id + '"></label>' : '<div class="item-name"></div>') +
             '<button type="button" class="photo-btn" data-add-photo="' + id + '" aria-label="Add photo">📷<span class="count"></span></button>' +
           '</div>' +
-          '<div class="seg" role="radiogroup">' +
-            '<label><input type="radio" name="' + id + '" value="Pass"><span>Pass</span></label>' +
-            '<label><input type="radio" name="' + id + '" value="Fail"><span>Fail</span></label>' +
-            '<label><input type="radio" name="' + id + '" value="N/A"><span>N/A</span></label>' +
-          '</div>' +
-          '<div class="item-note" hidden>' +
-            '<input name="' + id + '_note" placeholder="What failed?" aria-label="What failed?">' +
-          '</div>' +
-          (def.passContacts
-            ? '<div class="item-pass" hidden><span class="label"></span>' +
-                '<div class="contacts" data-contacts="' + id + '"></div>' +
-                '<button type="button" class="btn ghost small" data-add-contact="' + id + '">+ Add additional contact information</button>' +
+          (sec.info
+            ? '<div class="info-row">' +
+                '<input class="info-input" id="' + id + '" name="' + id + '" autocomplete="off">' +
+                '<button type="button" class="info-na" data-na="' + id + '">N/A</button>' +
               '</div>'
-            : def.passInput
-            ? '<label class="item-pass" hidden><span class="label"></span>' +
-                (def.passMultiline
-                  ? '<textarea name="' + id + '_pass" rows="3" autocomplete="off"></textarea>'
-                  : '<input name="' + id + '_pass" autocomplete="off" autocapitalize="characters">') +
-              '</label>'
-            : '') +
+            : '<div class="seg" role="radiogroup">' +
+                '<label><input type="radio" name="' + id + '" value="Pass"><span>Pass</span></label>' +
+                '<label><input type="radio" name="' + id + '" value="Fail"><span>Fail</span></label>' +
+                '<label><input type="radio" name="' + id + '" value="N/A"><span>N/A</span></label>' +
+              '</div>' +
+              '<div class="item-note" hidden>' +
+                '<input name="' + id + '_note" placeholder="What failed?" aria-label="What failed?">' +
+              '</div>' +
+              (def.passContacts
+                ? '<div class="item-pass" hidden><span class="label"></span>' +
+                    '<div class="contacts" data-contacts="' + id + '"></div>' +
+                    '<button type="button" class="btn ghost small" data-add-contact="' + id + '">+ Add additional contact information</button>' +
+                  '</div>'
+                : def.passInput
+                ? '<label class="item-pass" hidden><span class="label"></span>' +
+                    (def.passMultiline
+                      ? '<textarea name="' + id + '_pass" rows="3" autocomplete="off"></textarea>'
+                      : '<input name="' + id + '_pass" autocomplete="off" autocapitalize="characters">') +
+                  '</label>'
+                : '')) +
           '<div class="photos" data-photos="' + id + '"></div>';
         item.querySelector(".item-name").textContent = name;
+        if (sec.info) {
+          var box = item.querySelector(".info-input");
+          if (def.input === "phone") box.type = "tel";
+          else if (def.input === "number") box.setAttribute("inputmode", "decimal");
+          else if (def.input === "caps") {
+            box.setAttribute("autocapitalize", "characters");
+            box.setAttribute("autocorrect", "off");
+            box.spellcheck = false;
+          } else box.setAttribute("autocapitalize", "words");
+          item.querySelector(".info-na").setAttribute("aria-label", name + ": N/A");
+        }
         if (def.passInput) item.querySelector(".item-pass .label").textContent = def.passInput;
         if (def.passContacts) addContact(item.querySelector(".contacts"));
-        item.querySelector(".seg").setAttribute("aria-label", name);
+        if (!sec.info) item.querySelector(".seg").setAttribute("aria-label", name);
         item.querySelector(".photo-btn").setAttribute("aria-label", "Add photo: " + name);
         card.appendChild(item);
       });
@@ -794,11 +851,14 @@
       sec.items.forEach(function (x, j) {
         var def = itemDef(x);
         if (!sectionActive(def)) return;
-        out.push({ section: sec.section, name: def.name, passInput: def.passInput, passContacts: def.passContacts, passInDetails: def.passInDetails, id: itemId(sec, i, j) });
+        out.push({ section: sec.section, name: def.name, info: !!sec.info, passInput: def.passInput, passContacts: def.passContacts, passInDetails: def.passInDetails, id: itemId(sec, i, j) });
       });
     });
     return out;
   }
+
+  // What's typed in a Vehicle information box.
+  function infoValue(id) { return form.elements[id].value.trim(); }
 
   function valueOf(name) {
     var el = form.querySelector('input[name="' + name + '"]:checked');
@@ -1036,18 +1096,12 @@
     return (CFG.vehicleOtherLabels || {})[valueOf("vehicleCategory")] || "Describe your vehicle";
   }
 
-  function vehicleTypeText() {
-    var cat = valueOf("vehicleCategory");
-    var t = $("vehicleType").value;
-    var other = $("vehicleOther").value.trim();
-    return cat + ": " + (t === "Other" && other ? "Other - " + other : t);
-  }
-
   function refresh() {
     showKind();
     updateLabels();
     $("vehicleTypeField").hidden = !valueOf("vehicleCategory");
     $("vehicleOtherField").hidden = $("vehicleTypeField").hidden || $("vehicleType").value !== "Other";
+    $("vehicleCard").hidden = !usesVehicleCard(currentKind());
     SECTIONS.forEach(function (sec, i) {
       var card = form.querySelector('.card[data-section="' + i + '"]');
       card.hidden = !sectionActive(sec);
@@ -1058,9 +1112,15 @@
     var items = allItems();
     var done = 0;
     items.forEach(function (it) {
+      var row = form.querySelector('.item[data-id="' + it.id + '"]');
+      if (it.info) {
+        var text = infoValue(it.id);
+        if (text) done++;
+        row.querySelector(".info-na").classList.toggle("on", text.toUpperCase() === "N/A");
+        return;
+      }
       var v = valueOf(it.id);
       if (v) done++;
-      var row = form.querySelector('.item[data-id="' + it.id + '"]');
       row.querySelector(".item-note").hidden = v !== "Fail";
       if (it.passInput) row.querySelector(".item-pass").hidden = v !== "Pass";
       if (v) row.classList.remove("missing");
@@ -1122,10 +1182,8 @@
     }
   }
 
-  function validate() {
-    $("formError").hidden = true;
-    form.querySelectorAll(".invalid").forEach(function (el) { el.classList.remove("invalid"); });
-
+  // The Vehicle & operators card, on inspections that use it.
+  function validateVehicleCard() {
     if (!$("company").value.trim()) {
       $("company").classList.add("invalid");
       showError("Please enter the company.", $("company"));
@@ -1159,9 +1217,26 @@
       showError("Please enter at least one vehicle operator.", opInputs[0]);
       return false;
     }
+    return true;
+  }
+
+  function validate() {
+    $("formError").hidden = true;
+    form.querySelectorAll(".invalid").forEach(function (el) { el.classList.remove("invalid"); });
+
+    if (usesVehicleCard(currentKind()) && !validateVehicleCard()) return false;
+
+    var blank = allItems().filter(function (it) { return it.info && !infoValue(it.id); })[0];
+    if (blank) {
+      var field = form.elements[blank.id];
+      field.classList.add("invalid");
+      showError("Please fill in " + blank.name + ", or tap N/A.", field);
+      return false;
+    }
 
     var firstMissing = null, missing = 0;
     allItems().forEach(function (it) {
+      if (it.info) return;
       var row = form.querySelector('.item[data-id="' + it.id + '"]');
       if (!valueOf(it.id)) {
         missing++;
@@ -1252,10 +1327,13 @@
     var items = allItems();
     var fails = items.filter(function (it) { return valueOf(it.id) === "Fail"; });
     var result = valueOf("result");
-    var unit = $("unit").value.trim();
+    var b = basics();
+    var unit = b.unit;
     var inspector = $("inspector").value.trim();
-    var company = $("company").value.trim();
-    var operators = getOperators().filter(function (o) { return o.name; });
+    var company = b.company;
+    var card = usesVehicleCard(currentKind());
+    var info = items.filter(function (it) { return it.info; });
+    var operators = !card ? [] : getOperators().filter(function (o) { return o.name; });
     var operatorNames = operators.map(function (o) { return o.name; }).join(", ");
     var appName = CFG.companyName || "Fleet";
     var typeLabel = kindLabel(currentKind());
@@ -1263,18 +1341,22 @@
     var flag = result.toUpperCase() +
       (fails.length ? " - " + fails.length + " FAILED ITEM" + (fails.length > 1 ? "S" : "") : "");
 
-    var details = [
-      ["Inspection type", typeLabel],
+    // Up top: the Vehicle & operators card, or the Vehicle information boxes.
+    var details = [["Inspection type", typeLabel]].concat(!card ? [] : [
       ["Company", company],
-      ["Vehicle type", vehicleTypeText()],
+      ["Vehicle type", b.vehicle],
       [unitLabel(), unit],
       ["Vehicle operator" + (operators.length > 1 ? "s" : ""), operatorNames],
-      ["Odometer", $("odometer").value.trim()],
-      ["Site / route assigned", $("site").value.trim()],
+      ["Odometer", b.mileage],
+      ["Site / route assigned", b.site],
+    ], info.map(function (it) { return [it.name, infoValue(it.id)]; }), [
       ["Inspector", inspector],
       ["Date", when],
       ["Inspection result", result === "Conditional Approval" ? result + " (approved pending repairs)" : result],
-    ];
+    ]);
+    // Their photos (the vehicle photo, or e.g. the VIN plate) go with them.
+    var detailPhotos = card ? [{ label: "Vehicle", photos: photos.vehicle || [] }]
+      : info.map(function (it) { return { label: it.name, photos: photos[it.id] || [] }; });
     // Values asked for on Pass (e.g. the GPS ID number) also go up top.
     items.forEach(function (it) {
       if (it.passInDetails && valueOf(it.id) === "Pass") details.push([it.passInput, form.elements[it.id + "_pass"].value.trim()]);
@@ -1282,7 +1364,7 @@
 
     var sections = [];
     SECTIONS.forEach(function (sec, i) {
-      if (!sectionActive(sec)) return;
+      if (!sectionActive(sec) || sec.info) return;
       sections.push({
         name: secNumber(sec) + ". " + sec.section,
         items: sec.items.map(function (x, j) {
@@ -1323,8 +1405,9 @@
       L.push("  " + $("notes").value.trim());
     }
     // Only photos that end up in the report (not ones on hidden sections).
-    var photoCount = ["vehicle", "notes"].concat(operators.map(function (o) { return o.id; }))
+    var photoCount = ["notes"].concat(operators.map(function (o) { return o.id; }))
       .reduce(function (n, k) { return n + (photos[k] || []).length; }, 0) +
+      detailPhotos.reduce(function (n, g) { return n + g.photos.length; }, 0) +
       sections.reduce(function (n, sec) {
         return n + sec.items.reduce(function (m, it) { return m + it.photos.length; }, 0);
       }, 0);
@@ -1334,6 +1417,7 @@
     var filename = (currentKind() === "general" ? "General_" : "Snow_") + "Inspection_Unit-" + safeUnit + "_" + isoDate + ".pdf";
 
     return {
+      basics: b,
       subject: (editing && editing.reportId ? "[UPDATED] " : "") + "[" + flag + "] Unit " + unit + (company ? " (" + company + ")" : "") + " " + typeLabel.toLowerCase() + " - " + inspector + " - " + now.toLocaleDateString(),
       summary: L.join("\n"),
       photoCount: photoCount,
@@ -1349,7 +1433,7 @@
         sections: sections,
         notes: $("notes").value.trim(),
         notesPhotos: photos.notes || [],
-        vehiclePhotos: photos.vehicle || [],
+        detailPhotos: detailPhotos,
         policy: kindPolicy(currentKind()),
         inspector: inspector,
         operators: operators.map(function (o) { return { name: o.name, photos: photos[o.id] || [] }; }),
@@ -1434,7 +1518,7 @@
       var extrasMissed = r.extraTo.length && !(result && result.extraSent);
       $("doneIcon").textContent = "✓";
       $("doneTitle").textContent = "Report sent";
-      $("doneMsg").textContent = "The PDF report for unit " + $("unit").value.trim() + " has been emailed to the office" +
+      $("doneMsg").textContent = "The PDF report for unit " + r.basics.unit + " has been emailed to the office" +
         (!r.extraTo.length ? "." : extrasMissed
           ? ". It could NOT be sent to " + extras + " because the email sender needs an update. Use Save PDF to phone to send it yourself."
           : " and to " + extras + ".");
@@ -1514,9 +1598,9 @@
       createdAt: new Date().toISOString(),
       originalAt: editing && editing.reportId ? editing.originalAt : undefined,
       state: captureState(),
-      unit: $("unit").value.trim(),
-      company: $("company").value.trim(),
-      vehicleType: vehicleTypeText(),
+      unit: r.basics.unit,
+      company: r.basics.company,
+      vehicleType: r.basics.vehicle,
       inspectionType: kindLabel(currentKind()),
       inspector: $("inspector").value.trim(),
       result: valueOf("result"),
@@ -1624,6 +1708,16 @@
     if (!b) return;
     var row = addContact(form.querySelector('[data-contacts="' + b.dataset.addContact + '"]'));
     row.querySelector(".ct-name").focus();
+    saveDraft();
+  });
+
+  form.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-na]");
+    if (!b) return;
+    var box = form.elements[b.dataset.na];
+    box.value = "N/A";
+    box.classList.remove("invalid");
+    refresh();
     saveDraft();
   });
 
