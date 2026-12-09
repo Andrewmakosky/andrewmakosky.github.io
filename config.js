@@ -10,10 +10,10 @@ window.APP_CONFIG = {
   // The two kinds of inspection. Opening the app asks which one this is.
   // label is the button and the name on the report; short is its name on the
   // Sent reports switch; title is shown under the logo.
-  // logo (with logoAlt, its description) swaps in a different logo at the top
-  // for that type; without one, the usual Creative Snow logo stays.
+  // logo (with logoAlt, its description) is the logo at the top for that type;
+  // without one, the CB logo shown while picking a type stays.
   inspectionTypes: {
-    snow: { label: "Snow Inspection", short: "Snow", title: "Creative Snow Vehicle Inspection Checklist" },
+    snow: { label: "Snow Inspection", short: "Snow", title: "Creative Snow Vehicle Inspection Checklist", logo: "images/logo.jpg", logoAlt: "Creative Snow by Cow Bay" },
     general: { label: "General Vehicle Inspection", short: "General", title: "Vehicle Inspection Checklist", logo: "images/cb-logo.png", logoAlt: "Cow Bay" },
   },
   // Title under the logo before an inspection type is picked.
