@@ -192,19 +192,26 @@ window.APP_CONFIG = {
 
   // The GENERAL vehicle inspection checklist. Same rules as the snow one.
   // Item IDs start with "g", so the two checklists' answers never mix.
-  // A section with info: true has a fill-in box for each item instead of
-  // Pass / Fail / N/A. Each box must be filled in or marked N/A, and the
-  // section takes the place of the "Vehicle & operators" card. Per item:
-  //   input: "caps"   types in capitals with no autocorrect (VINs, plates, serial #s)
-  //   input: "number" brings up the number keypad, input: "phone" the phone keypad
-  //   role: "company", "unit", "vehicle", "driver" or "mileage" marks the box
-  //         the report lists, email subject and Excel report use for that detail
+  // answers: "Yes/No" gives a section's checks Yes / No / N/A buttons instead
+  // of Pass / Fail / N/A. No then needs a note and counts as a problem, like Fail.
+  // An item with input: is a fill-in box instead of a check. It must be
+  // filled in or marked N/A. The kinds of box:
+  //   "text" plain, "caps" capitals with no autocorrect (VINs, plates, serial #s),
+  //   "number" number keypad, "phone" phone keypad, "date" date picker that
+  //   starts at today, "notes" a bigger box for notes, "photos" just a place
+  //   for extra photos (nothing to fill in).
+  // A section with info: true is all fill-in boxes ("text" unless an item says
+  // otherwise). It goes at the top of the report, in place of the "Vehicle &
+  // operators" card. A box's role: "company", "unit", "vehicle", "driver" or
+  // "mileage" is what the report lists, email subject and Excel report show.
   generalChecklist: [
     {
       number: "1",
       section: "Vehicle information",
       info: true,
       items: [
+        { name: "Date", input: "date" },
+        { name: "Work Order #", input: "caps" },
         "Customer Name",
         { name: "Company Name", role: "company" },
         { name: "Driver Name", role: "driver" },
@@ -218,6 +225,29 @@ window.APP_CONFIG = {
         { name: "Transmission Serial #", input: "caps" },
         { name: "Mileage", input: "number", role: "mileage" },
         { name: "Engine Hours", input: "number" },
+      ],
+    },
+    {
+      number: "2",
+      section: "Vehicle condition",
+      answers: "Yes/No",
+      items: [
+        { name: "Exterior Condition Noted", input: "notes" },
+        { name: "Interior Condition Noted", input: "notes" },
+        { name: "Existing Damage Noted", input: "notes" },
+        { name: "Tire Condition Noted", input: "notes" },
+        "Lights Operation Checked",
+        "Wipers / Washers Checked",
+        "Mirrors Checked",
+        "Horns Checked",
+        "Backup Alarm Checked",
+        { name: "Battery Condition Noted", input: "notes" },
+        { name: "Battery Voltage", input: "number" },
+        "Safety Equipment Present (Triangles, Extinguisher, First Aid Kit)",
+        "Seat Belt Checked",
+        "Fire Extinguisher Checked",
+        "Safety Decal Present",
+        { name: "Vehicle Condition Photos", input: "photos" },
       ],
     },
   ],
