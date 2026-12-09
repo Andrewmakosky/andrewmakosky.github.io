@@ -603,6 +603,7 @@
     renderAllPhotos();
     form.querySelectorAll(".missing, .invalid").forEach(function (el) { el.classList.remove("missing", "invalid"); });
     $("formError").hidden = true;
+    closeSections();
     refresh();
   }
 
@@ -763,12 +764,18 @@
 
     var root = $("checklist");
     SECTIONS.forEach(function (sec, i) {
+      // Each section opens and closes by tapping its heading, which shows
+      // how many of its items are done.
       var card = document.createElement("section");
-      card.className = "card";
+      card.className = "card sec";
       card.dataset.section = i;
-      var h = document.createElement("h2");
-      h.textContent = secNumber(sec) + ". " + sec.section;
-      card.appendChild(h);
+      card.innerHTML =
+        '<h2><button type="button" class="sec-toggle" aria-expanded="false" aria-controls="secBody' + i + '">' +
+          '<span class="sec-title"></span><span class="sec-count"></span>' +
+        '</button></h2>' +
+        '<div class="sec-body" id="secBody' + i + '" hidden></div>';
+      card.querySelector(".sec-title").textContent = secNumber(sec) + ". " + sec.section;
+      var body = card.querySelector(".sec-body");
 
       sec.items.forEach(function (x, j) {
         var def = itemDef(x);
@@ -788,7 +795,7 @@
             '<div class="photos" data-photos="' + id + '"></div>' +
             '<button type="button" class="photo-btn wide" data-add-photo="' + id + '">📷 Add photos<span class="count"></span></button>';
           item.querySelector(".item-name").textContent = name;
-          card.appendChild(item);
+          body.appendChild(item);
           return;
         }
         item.innerHTML =
@@ -845,13 +852,42 @@
         if (def.passContacts) addContact(item.querySelector(".contacts"));
         if (!input) item.querySelector(".seg").setAttribute("aria-label", name);
         item.querySelector(".photo-btn").setAttribute("aria-label", "Add photo: " + name);
-        card.appendChild(item);
+        body.appendChild(item);
       });
       root.appendChild(card);
     });
   }
 
+  // Open or close a checklist section.
+  function setSectionOpen(card, open) {
+    if (!card) return;
+    card.querySelector(".sec-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+    card.querySelector(".sec-body").hidden = !open;
+  }
+
+  function closeSections() {
+    form.querySelectorAll("#checklist .sec").forEach(function (card) { setSectionOpen(card, false); });
+  }
+
+  // Each section's heading: how many of its items are done, a ✓ once they
+  // all are, and red while one that was missed on Submit is still blank.
+  function updateSectionHeads(items) {
+    var counts = {};
+    items.forEach(function (it) {
+      var c = counts[it.sec] || (counts[it.sec] = { done: 0, total: 0 });
+      c.total++;
+      if (answerOf(it)) c.done++;
+    });
+    form.querySelectorAll("#checklist .sec").forEach(function (card) {
+      var c = counts[card.dataset.section] || { done: 0, total: 0 };
+      card.querySelector(".sec-count").textContent = c.total ? c.done + " / " + c.total : "";
+      card.classList.toggle("done", c.total > 0 && c.done === c.total);
+      card.classList.toggle("has-missing", !!card.querySelector(".item.missing:not([hidden])"));
+    });
+  }
+
   var shownKind = null;
+  var LOGO = { src: $("topbarLogo").getAttribute("src"), alt: $("topbarLogo").alt };
   // Title, type bar and policy text for the chosen inspection type.
   function showKind() {
     var k = currentKind();
@@ -860,6 +896,9 @@
     if (k === shownKind) return;
     shownKind = k;
     $("brandName").textContent = (KINDS[k] || {}).title || CFG.appTitle || "";
+    // The type's own logo (config.js), or the usual one.
+    $("topbarLogo").src = (KINDS[k] || {}).logo || LOGO.src;
+    $("topbarLogo").alt = (KINDS[k] || {}).logoAlt || LOGO.alt;
     $("kindText").textContent = kindLabel(k);
     var pol = $("policy");
     pol.innerHTML = "";
@@ -891,7 +930,7 @@
         var input = fillInput(sec, def);
         // A photos area has nothing to answer.
         if (!sectionActive(def) || input === "photos") return;
-        out.push({ section: sec.section, name: def.name, input: input, problem: input ? "" : problemAnswer(sec, def),
+        out.push({ section: sec.section, sec: i, name: def.name, input: input, problem: input ? "" : problemAnswer(sec, def),
           info: !!sec.info, passInput: def.passInput, passContacts: def.passContacts, passInDetails: def.passInDetails, id: itemId(sec, i, j) });
       });
     });
@@ -1180,6 +1219,7 @@
       row.querySelector(".item-note").hidden = v !== it.problem;
       if (it.passInput) row.querySelector(".item-pass").hidden = v !== "Pass";
     });
+    updateSectionHeads(items);
     $("progressText").textContent = currentKind() ? done + " / " + items.length : "";
   }
 
@@ -1232,6 +1272,8 @@
     e.textContent = msg;
     e.hidden = false;
     if (focusEl) {
+      // Open its section first, if it's in a closed one.
+      setSectionOpen(focusEl.closest(".sec"), true);
       focusEl.scrollIntoView({ behavior: "smooth", block: "center" });
       if (focusEl.focus) setTimeout(function () { focusEl.focus({ preventScroll: true }); }, 300);
     }
@@ -1287,6 +1329,7 @@
       form.querySelector('.item[data-id="' + it.id + '"]').classList.add("missing");
       if (it.input) form.elements[it.id].classList.add("invalid");
     });
+    updateSectionHeads(allItems());
     if (missing.length) {
       var first = missing[0];
       if (first.input) showError("Please fill in " + first.name + (first.input === "date" ? "." : ", or tap N/A."), form.elements[first.id]);
@@ -1707,6 +1750,7 @@
       el.classList.remove("invalid");
     });
     $("formError").hidden = true;
+    closeSections();
     store(DRAFT_KEY, null);
     setEditing(null);
     photos = {};
@@ -1765,6 +1809,11 @@
     var row = addContact(form.querySelector('[data-contacts="' + b.dataset.addContact + '"]'));
     row.querySelector(".ct-name").focus();
     saveDraft();
+  });
+
+  form.addEventListener("click", function (e) {
+    var t = e.target.closest(".sec-toggle");
+    if (t) setSectionOpen(t.closest(".sec"), t.getAttribute("aria-expanded") !== "true");
   });
 
   form.addEventListener("click", function (e) {
