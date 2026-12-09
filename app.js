@@ -244,14 +244,15 @@
       result: rec.result, inspector: rec.inspector, kind: rec.kind, inspectionType: rec.inspectionType,
       reportId: rec.id, originalAt: rec.originalAt,
     };
-    var details = rec.state ? summarizeData(rec.state.data) : null;
+    var details = rec.state ? summarizeData(rec.state.data, rec.state.translated) : null;
     if (details) Object.keys(details).forEach(function (k) { meta[k] = details[k]; });
     return meta;
   }
 
   // Operators, odometer, site, GPS ID and failed-item notes from saved form
-  // answers (formData() shape), for the log and the Excel export.
-  function summarizeData(data) {
+  // answers (formData() shape), for the log and the Excel export. Notes are
+  // in English where they were translated (see translateNotes).
+  function summarizeData(data, translated) {
     if (!data) return null;
     var cat = data.vehicleCategory;
     var kind = data.inspectionKind || "snow";
@@ -264,7 +265,9 @@
         // Fill-in boxes hold whatever was typed, so only checks are answers.
         if (!active(def) || fillInput(sec, def)) return;
         var id = itemId(sec, i, j);
-        if (data[id] === problemAnswer(sec, def)) fails.push(def.name + ": " + (data[id + "_note"] || "").trim());
+        if (data[id] === problemAnswer(sec, def)) {
+          fails.push(def.name + ": " + noteIn(translated, id + "_note", (data[id + "_note"] || "").trim()).text);
+        }
         if (def.passInDetails && data[id] === "Pass") gps = (data[id + "_pass"] || "").trim();
       });
     });
@@ -374,7 +377,7 @@
         btn.textContent = "Preparing " + (++done) + " of " + need.length + "…";
         return sharedGet({ action: "state", id: r.reportId, passcode: load(PASS_KEY) || "" }).then(function (j) {
           if (j.ok && j.state) {
-            var d = summarizeData(j.state.data);
+            var d = summarizeData(j.state.data, j.state.translated);
             Object.keys(d).forEach(function (k) { r[k] = d[k]; });
             r.hasDetails = true;
           }
@@ -1445,7 +1448,8 @@
   // ---------- report ----------
   function pad(n) { return (n < 10 ? "0" : "") + n; }
 
-  function buildReport() {
+  // tr: translated notes, from translateNotes.
+  function buildReport(tr) {
     var now = new Date();
     var when = now.toLocaleString(undefined, {
       year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
@@ -1503,11 +1507,13 @@
           // A box shows what was written; a photos area only its photos, if any.
           if (input === "photos" && !(photos[id] || []).length) return null;
           if (input) {
+            var typed = noteIn(tr, id, input === "photos" ? "" : fillText(id, input));
             return { name: def.name, fill: true, result: "", note: "", photos: photos[id] || [],
-              detail: input === "photos" ? "" : fillText(id, input) };
+              detail: typed.text, detailOriginal: typed.from };
           }
           var result = valueOf(id);
           var problem = result === problemAnswer(sec, def);
+          var note = noteIn(tr, id + "_note", problem ? form.elements[id + "_note"].value.trim() : "");
           var passValue = !def.passInput || result !== "Pass" ? ""
             : def.passContacts ? contactsText(id)
             : form.elements[id + "_pass"].value.trim();
@@ -1515,7 +1521,8 @@
             name: def.name,
             result: result,
             problem: problem,
-            note: problem ? form.elements[id + "_note"].value.trim() : "",
+            note: note.text,
+            noteOriginal: note.from,
             detail: !passValue ? "" : def.passContacts ? def.passInput + ":\n" + passValue : def.passInput + ": " + passValue,
             photos: photos[id] || [],
           };
@@ -1533,13 +1540,17 @@
       L.push("");
       L.push("FAILED ITEMS");
       fails.forEach(function (it) {
-        L.push("  x " + it.name + " - " + form.elements[it.id + "_note"].value.trim());
+        var note = noteIn(tr, it.id + "_note", form.elements[it.id + "_note"].value.trim());
+        L.push("  x " + it.name + " - " + note.text);
+        if (note.from) L.push("    (Translated from: " + note.from + ")");
       });
     }
-    if ($("notes").value.trim()) {
+    var notes = noteIn(tr, "notes", $("notes").value.trim());
+    if (notes.text) {
       L.push("");
       L.push("NOTES");
-      L.push("  " + $("notes").value.trim());
+      L.push("  " + notes.text);
+      if (notes.from) L.push("  (Translated from: " + notes.from + ")");
     }
     // Only photos that end up in the report (not ones on hidden sections).
     var photoCount = ["notes"].concat(operators.map(function (o) { return o.id; }))
@@ -1568,7 +1579,8 @@
         details: details,
         result: result,
         sections: sections,
-        notes: $("notes").value.trim(),
+        notes: notes.text,
+        notesOriginal: notes.from,
         notesPhotos: photos.notes || [],
         detailPhotos: detailPhotos,
         policy: kindPolicy(currentKind()),
@@ -1596,6 +1608,70 @@
     L.push("");
     L.push("Certified accurate by " + r.pdfData.inspector + ".");
     return L.join("\n");
+  }
+
+  // ---------- translating notes ----------
+  // Drivers can type notes in Spanish (or any language). Before the PDF is
+  // made, the email sender translates them, so the report shows them in
+  // English with the driver's own words underneath. With no signal, no reply
+  // in time, or an email sender older than version 7, notes go in as typed.
+  var TRANSLATE_WAIT = 15000;
+
+  // The typed notes that go into the report (failed-item notes, notes boxes
+  // and the Notes at the bottom) as [field name, text], if they have words
+  // (not just numbers, or N/A).
+  function typedNotes() {
+    var out = [];
+    var add = function (name) {
+      var t = form.elements[name] ? form.elements[name].value.trim() : "";
+      if (/[A-Za-z\u00C0-\uFFFF]/.test(t) && !/^n\/?a\.?$/i.test(t)) out.push([name, t]);
+    };
+    allItems().forEach(function (it) {
+      if (it.input === "notes") add(it.id);
+      else if (hasProblem(it)) add(it.id + "_note");
+    });
+    add("notes");
+    return out;
+  }
+
+  function canTranslate(notes) {
+    return notes.length > 0 && !!CFG.emailServiceUrl && navigator.onLine !== false;
+  }
+
+  // Resolves to { field name: { from: what was typed, text: English } } for
+  // the notes that translation changed. Never fails: {} means as typed.
+  function translateNotes(notes) {
+    if (!canTranslate(notes)) return Promise.resolve({});
+    var texts = [];
+    notes.forEach(function (n) { if (texts.indexOf(n[1]) < 0) texts.push(n[1]); });
+    var ask = fetch(CFG.emailServiceUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "translate", texts: texts }),
+    }).then(function (res) { return res.json(); }).then(function (j) {
+      var out = {};
+      if (!j || !j.ok || !Array.isArray(j.texts)) return out;
+      notes.forEach(function (n) {
+        var en = String(j.texts[texts.indexOf(n[1])] || "").trim();
+        if (en && !sameWords(en, n[1])) out[n[0]] = { from: n[1], text: en };
+      });
+      return out;
+    });
+    var giveUp = new Promise(function (resolve) { setTimeout(function () { resolve({}); }, TRANSLATE_WAIT); });
+    return Promise.race([ask, giveUp]).catch(function () { return {}; });
+  }
+
+  // English comes back as it was, give or take case and punctuation.
+  function sameWords(a, b) {
+    var words = function (s) { return String(s).toLowerCase().replace(/[\s!-\/:-@\[-`{-~¡¿]+/g, ""); };
+    return words(a) === words(b);
+  }
+
+  // A typed note as the report shows it: in English if it was translated
+  // (and hasn't changed since), with what was typed as `from`.
+  function noteIn(tr, name, typed) {
+    var t = tr && tr[name];
+    return t && t.from === typed ? { text: t.text, from: typed } : { text: typed, from: "" };
   }
 
   // ---------- sending ----------
@@ -1703,21 +1779,25 @@
     saveDraft();
     var btn = $("submitBtn");
     btn.disabled = true;
-    btn.textContent = "Creating report…";
+    var notes = typedNotes();
+    btn.textContent = canTranslate(notes) ? "Translating notes…" : "Creating report…";
 
-    // Let the button repaint before the PDF work blocks the page.
-    setTimeout(function () {
-      try {
-        createAndSend();
-      } catch (err) {
-        reportProblem(err);
-      }
-    }, 50);
+    translateNotes(notes).then(function (tr) {
+      btn.textContent = "Creating report…";
+      // Let the button repaint before the PDF work blocks the page.
+      setTimeout(function () {
+        try {
+          createAndSend(tr);
+        } catch (err) {
+          reportProblem(err);
+        }
+      }, 50);
+    });
   }
 
-  function createAndSend() {
+  function createAndSend(tr) {
     var btn = $("submitBtn");
-    var r = buildReport();
+    var r = buildReport(tr);
     var pdf;
     try {
       pdf = window.buildPdfReport(r.pdfData);
@@ -1749,6 +1829,8 @@
       blob: pdf.blob,
       status: "sending",
     };
+    // Kept with the answers, for the log and the Excel report.
+    if (Object.keys(tr).length) rec.state.translated = tr;
     keepStorage();
     // Once submitted, it's no longer a saved-for-later inspection.
     if (editing && editing.draftId) removeDraft(editing.draftId);

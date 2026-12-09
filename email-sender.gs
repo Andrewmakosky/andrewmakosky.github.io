@@ -8,7 +8,9 @@
  *   - saves the PDF (and the form answers, so it can be edited later) in a
  *     Google Drive folder and logs it in a Google Sheet;
  *   - lets the app list, open, resend, edit and delete saved reports on any
- *     device, for people who know VIEW_PASSCODE.
+ *     device, for people who know VIEW_PASSCODE;
+ *   - translates notes drivers type in Spanish (or any language) into
+ *     English, so the report comes out in English.
  *
  * After pasting a new version, run setup() once from the editor (to grant
  * Drive and Sheets access), then Deploy > Manage deployments > edit >
@@ -35,7 +37,11 @@ var FOLDER_NAME = "Inspection Reports";
 var SHEET_NAME = "Inspection Reports Log";
 
 // Bumped when the script changes, so the app can tell which version is live.
-var SCRIPT_VERSION = 6;
+var SCRIPT_VERSION = 7;
+
+// Most notes the app asks to translate at once, and the longest note.
+var MAX_TRANSLATE = 40;
+var MAX_TRANSLATE_LENGTH = 5000;
 
 var LOG_HEADERS = ["Submitted", "Unit", "Company", "Vehicle type", "Result", "Inspector", "Subject",
   "PDF link", "File ID", "Kind", "Report ID", "Form data file ID", "Deleted", "Originally submitted",
@@ -47,6 +53,8 @@ var COL = { submitted: 0, unit: 1, company: 2, type: 3, result: 4, inspector: 5,
 function doPost(e) {
   try {
     var d = JSON.parse(e.postData.contents);
+    // Like sending a report, translating notes doesn't need the passcode.
+    if (d.action === "translate") return json(translateNotes(d.texts));
     if (d.action) return json(manage(d));
     if (!d.pdfBase64 || !d.subject) throw new Error("Missing report");
     var pdf = Utilities.newBlob(
@@ -119,6 +127,41 @@ function manage(p) {
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }
+}
+
+// Typed notes in English, for the report. The app sends them before it makes
+// the PDF; any language is detected and translated, and English comes back
+// as it was. A note that can't be translated comes back unchanged.
+function translateNotes(texts) {
+  if (!Array.isArray(texts) || texts.length > MAX_TRANSLATE) return { ok: false, error: "Too many notes to translate." };
+  return {
+    ok: true,
+    version: SCRIPT_VERSION,
+    texts: texts.map(function (t) {
+      t = String(t == null ? "" : t).slice(0, MAX_TRANSLATE_LENGTH);
+      if (!t.trim()) return t;
+      try {
+        return plainText(LanguageApp.translate(t, "", "en"));
+      } catch (err) {
+        console.error("Translate failed: " + err);
+        return t;
+      }
+    }),
+  };
+}
+
+// Google can send punctuation back as &#39; and the like.
+function plainText(s) {
+  return String(s)
+    .replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); })
+    .replace(/&#x([0-9a-f]+);/gi, function (m, n) { return String.fromCharCode(parseInt(n, 16)); })
+    .replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+
+// Run once from the editor after updating, to check translation works (and to
+// allow it if Google asks). The log should show the note in English.
+function testTranslate() {
+  Logger.log(plainText(LanguageApp.translate("La llanta delantera izquierda está baja y tiene una fuga de aceite.", "", "en")));
 }
 
 // Run once from the editor: creates the folder and sheet, and grants access.
