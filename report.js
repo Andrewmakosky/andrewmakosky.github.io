@@ -57,6 +57,13 @@
       return doc.splitTextToSize(clean(text), width);
     }
     function lineH(size) { return size * 1.25; }
+    // Under a translated note: what the driver typed. Left out if none of it
+    // can be printed (the built-in fonts only have Latin letters).
+    function typedLines(original, width) {
+      if (!original || !/[A-Za-z\xC0-\xFF]/.test(clean(original))) return [];
+      font("italic", 9);
+      return lines("Translated from: " + original, width);
+    }
 
     // ---- header band ----
     color(BRAND, "fill");
@@ -189,7 +196,10 @@
         var tl = lines(it.name, TEXT_W);
         var nl = it.note ? (font("italic", 10), lines("Note: " + it.note, TEXT_W)) : [];
         var dl = it.detail ? (font("bold", 10), lines(it.detail, TEXT_W)) : [];
-        var h = Math.max(16, tl.length * lineH(10.5)) + (nl.length + dl.length) * lineH(10) + 6;
+        var nol = it.note ? typedLines(it.noteOriginal, TEXT_W) : [];
+        var dol = it.detail ? typedLines(it.detailOriginal, TEXT_W) : [];
+        var h = Math.max(16, tl.length * lineH(10.5)) + (nl.length + dl.length) * lineH(10) +
+          (nol.length + dol.length) * lineH(9) + 6;
         ensure(h);
 
         // Fill-in boxes have no result pill, just what was written (detail).
@@ -214,11 +224,23 @@
           doc.text(nl, TEXT_X, y);
           y += nl.length * lineH(10);
         }
+        if (nol.length) {
+          font("italic", 9);
+          color(MUTED);
+          doc.text(nol, TEXT_X, y);
+          y += nol.length * lineH(9);
+        }
         if (dl.length) {
           font("bold", 10);
           color(BRAND);
           doc.text(dl, TEXT_X, y);
           y += dl.length * lineH(10);
+        }
+        if (dol.length) {
+          font("italic", 9);
+          color(MUTED);
+          doc.text(dol, TEXT_X, y);
+          y += dol.length * lineH(9);
         }
         y += 6;
         drawPhotos(it.photos, PILL + 10);
@@ -273,6 +295,13 @@
           ensure(lineH(10.5));
           doc.text(ln, M, y);
           y += lineH(10.5);
+        });
+        var typed = typedLines(d.notesOriginal, CW);
+        color(MUTED);
+        typed.forEach(function (ln) {
+          ensure(lineH(9));
+          doc.text(ln, M, y);
+          y += lineH(9);
         });
         y += 6;
       }

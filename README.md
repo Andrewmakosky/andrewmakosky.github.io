@@ -44,6 +44,15 @@ Progress and photos are saved on the phone as they go, so closing the app doesn'
 
 The email subject shows the same status, e.g. `[1 FAILED ITEM] Unit P-12 inspection - <inspector> - 10/12/2026`.
 
+### Notes typed in Spanish
+
+Drivers can type notes in Spanish, or any other language. This covers failed-item notes, notes boxes (like **Leaks noted**) and **Notes** at the bottom. When the driver taps **Submit report**, the button shows **Translating notes…** while the Google email sender translates them. The PDF, the email and the Excel report then show the notes in English. In the PDF and the email, the driver's own words follow as **Translated from: …** (on a smaller grey line in the PDF). Notes already in English stay as typed, with no extra line. The checklist itself is always in English.
+
+- Translation needs email sender version 7 or later (see [Updating the email sender](#updating-the-email-sender)). With an older one, notes go in as typed.
+- It also needs signal when the driver taps Submit. With no signal, or if Google doesn't answer within 15 seconds, the report goes ahead with the notes as typed.
+- The saved form keeps what the driver typed, so **Edit** shows their own words, and submitting the edit translates again.
+- Names, numbers and the other boxes are never translated.
+
 ## Save for later
 
 **Save for later** (under Submit) stores the inspection on the phone, photos included, and clears the form. Saved inspections are listed at the top of **New inspection**; **Continue** reopens one exactly where it was left. Saved-for-later inspections stay on the phone that saved them.
@@ -109,9 +118,20 @@ This uses a free Google Apps Script that sends the email from a Google account. 
 6. Copy the **Web app URL**. It looks like `https://script.google.com/macros/s/…/exec`.
 7. Paste it into `emailServiceUrl` in `config.js` (or send it to whoever maintains the app).
 
-Limits: free Gmail accounts can send about 100 emails a day, and Google Workspace accounts about 1,500.
+Limits: Google counts every address on every email, not each email. A free Gmail account can email about 100 addresses a day, and a Google Workspace account about 1,500. With 5 addresses in `REPORT_TO`, a free Gmail account covers about 20 reports a day.
 
 If you later change `email-sender.gs`, use **Deploy**, then **Manage deployments**, then ✏️, then **Version: New version**, then **Deploy**. That keeps the same URL.
+
+### Updating the email sender
+
+Version 7 adds translating notes typed in Spanish. To update:
+
+1. Open the **Inspection Email Sender** project at **https://script.google.com**.
+2. Copy your `REPORT_TO`, `VIEW_PASSCODE` and `SENDER_NAME` lines somewhere safe. The new code replaces them.
+3. Select all the code, and paste in everything from [`email-sender.gs`](email-sender.gs) in its place.
+4. Put your three lines back, replacing the ones in the pasted code. Click 💾 **Save**.
+5. Pick **testTranslate** in the function dropdown and click **Run**. Allow access if Google asks. The log should show the sample note in English.
+6. Click **Deploy**, then **Manage deployments**, then ✏️, then **Version: New version**, then **Deploy**. Don't pick **New deployment**, because that creates a new URL.
 
 ## Settings — `config.js`
 
