@@ -140,10 +140,10 @@ h2 + .item[hidden] + .item { border-top: 0; padding-top: 0; }
   background: var(--card);
 }
 .seg input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
-.seg input[value="Pass"]:checked + span,
-.seg input[value="Yes"]:checked + span { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
-.seg input[value="Fail"]:checked + span,
-.seg input[value="No"]:checked + span { background: var(--fail-bg); border-color: var(--fail); color: var(--fail); }
+/* Checklist answers: the good one green, the problem one red (Fail, No, or
+   e.g. Yes for "Check Engine Light On"). */
+.seg .good input:checked + span { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.seg .bad input:checked + span { background: var(--fail-bg); border-color: var(--fail); color: var(--fail); }
 .seg.choice input:checked + span { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
 .center { text-align: center; }
 /* One centered column of buttons, stacked top to bottom. */
