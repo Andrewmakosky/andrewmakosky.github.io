@@ -12,7 +12,7 @@ Opening the app first asks **"Is this for a Snow Inspection or a General Vehicle
 
 Each checklist section opens and closes by tapping its heading. The heading shows how many of its items are done, with a green ✓ once they all are. Sections start closed, so the form opens as a short list of sections. If Submit finds something missed, that section opens to it, and the heading of any section with a missed item turns red until it's filled in.
 
-General inspections show the CB (Cow Bay) logo at the top instead of the Creative Snow one. It also shows on Sent reports while **General** is picked. In `config.js`, a type's `logo` and `logoAlt` in `inspectionTypes` set this.
+The CB (Cow Bay) logo shows at the top while picking the inspection type and on general inspections. Snow inspections show the Creative Snow logo. On Sent reports, the logo follows the Snow / General switch. In `config.js`, a type's `logo` and `logoAlt` in `inspectionTypes` set this. The CB logo is the default for anything without its own.
 
 A **General Vehicle Inspection** starts with **1. Vehicle information** instead of the Vehicle & operators card. It has these boxes: date (starts at today), work order #, customer, company, driver, driver phone, unit #, license plate, VIN, year / make / model, engine make, engine serial #, transmission serial #, mileage and engine hours. Each box must be filled in, or marked with its **N/A** button (the date just needs a date). Each box also has a 📷 button, for a photo of the VIN plate for example. On the report, these details go at the top, with their photos, and the time the report was sent is labelled **Submitted**. The company, unit #, year / make / model, driver and mileage are what the report lists, email subject and Excel report show.
 
